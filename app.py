@@ -22,6 +22,7 @@ from flask import Flask, jsonify, request, send_from_directory, session
 from check_content import rid
 from verify import verify_signature
 
+# load game data
 BASE = Path(__file__).resolve().parent
 GAME = json.loads((BASE / "game_data.json").read_text())
 KEYS = json.loads((BASE / "answer_keys.json").read_text())
@@ -31,6 +32,7 @@ FLOP_LIMIT = CONFIG["flop_limit"]
 ENERGY_LIMIT = CONFIG["energy_limit_kj"]
 RANGES = CONFIG["reference_ranges"]
 
+# tolerances
 ENERGY_MARGIN = 0.05
 RATIO_MARGIN = 0.1
 REQUIRE_EXPLANATION = False

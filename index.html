@@ -2,9 +2,107 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Title</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Data Center Compliance Officer</title>
+    <style>
+        :root {
+            --bg: #ffffff; --fg: #1b1f24; --muted: #59636e; --card: #f6f8fa; --border: #d0d7de; --accent: #0969da;
+            --good: #1a7f37; --good-bg: #dafbe1; --bad: #cf222e; --bad-bg: #ffebe9
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --card: #161b22; --border: #30363d; --accent: #58a6ff;
+            --good: #3fb950; --good-bg: #12261e; --bad: #f85149; --bad-bg: #2d1214
+            }
+        }
+        * { box-sizing: border-box }
+        body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI",
+        sans-serif; }
+        main { max-width: 960px; margin: 0 auto; padding: 16px }
+        h1 { font-size: 20px; margin: 0 }
+        h2 { font-size: 16px; margin: 0 0 6px }
+        .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px }
+        .muted { color: var(--muted) }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
+            margin: 12px 0; }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--bg);
+            color: var(--fg); border-radius: 6px; padding: 5px 12px; }
+        button:hover:not(:disabled) { border-color: var(--accent); }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        input[type=text], select, textarea { font: inherit; color: var(--fg); background: var(--bg);
+            border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+        textarea { width: 100%; resize: vertical; }
+        nav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+        nav button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+        ul.rules { margin: 6px 0 0; padding-left: 20px; }
+        ul.rules li { margin: 4px 0; }
+        progress { width: 100%; height: 10px; }
+        .rec { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 12px 0;
+            background: var(--card); }
+        .rec.solved { border-color: var(--good); background: var(--good-bg); }
+        .rec-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+        .badge { font-weight: 600; }
+        .tag { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 13px; }
+        .vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px;
+            margin: 8px 0; }
+        .vals div span { display: block; font-size: 12px; color: var(--muted); }
+        .tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+        .tool-out { background: var(--bg); border: 1px dashed var(--border); border-radius: 6px; padding: 8px 10px;
+            margin: 6px 0; }
+        .ok { color: var(--good); font-weight: 600; }
+        .no { color: var(--bad); font-weight: 600; }
+        .decide { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+        .decide label.choice { border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+            background: var(--bg); }
+        .decide label.choice:has(input:checked) { border-color: var(--accent); outline: 1px solid var(--accent); }
+        .decide input[type=radio] { margin-right: 6px; }
+        .fb { min-height: 1.4em; margin-top: 6px; font-weight: 600; }
+        .fb.good { color: var(--good); }
+        .fb.bad { color: var(--bad) }
+        .banner { border: 1px solid var(--good); background: var(--good-bg); border-radius: 8px; padding: 12px 14px;
+            margin: 12px 0; }
+        .err { color: var(--bad); margin-top: 8px; }
+        .tablewrap { overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; font-size: 16px; }
+        th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; }
+        [hidden] { display: none!important; }
+    </style>
 </head>
 <body>
-    <h1>Hello, world!</h1>
+<main>
+    <section id="app">
+        <header>
+            <div>
+                <h1>Data Center Compliance Officer</h1>
+                <div class="muted">Decide whether to allow or block each job, and say why. Clear every record to unlock
+                    the next level.</div>
+            </div>
+            <button id="resetBtn">Start over</button>
+        </header>
+        <nav id="tabs"></nav>
+
+        <div class="card">
+            <h2>Facility rules</h2>
+            <ul class="rules" id="rules"></ul>
+        </div>
+        <div class="card" id="briefing"></div>
+        <div id="barWrap">
+            <div class="muted" id ="barText"></div>
+            <progress id="bar" max="1" value="0"></progress>
+        </div>
+
+        <div id="banner"></div>
+        <div id="records"></div>
+        <div id="results" hidden></div>
+    </section>
+</main>
+
+<script>
+
+</script>
+
 </body>
 </html>
