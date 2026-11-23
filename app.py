@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import Flask, jsonify, request, send_from_directory, session, render_template
 
 from check_content import rid
 from verify import verify_signature
@@ -385,9 +385,9 @@ def gate(level):
 """
 Sends index.html to the browser
 """
-@app.get("/")
+@app.route("/")
 def index():
-    return send_from_directory(BASE /"static", "index.html")
+    return render_template("index.html")
 
 """
 Provides the frontend with the games configuration

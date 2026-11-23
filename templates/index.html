@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Data Center Compliance Officer</title>
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"
+    </head>
+
+    <body>
+        <main>
+            <section id="app">
+                <header>
+                    <div>
+                        <h1>Data Center Compliance Officer</h1>
+                        <div class="muted">Decide whether to allow or block each job, and say why. Clear every record to unlock
+                            the next level.</div>
+                    </div>
+                    <button id="resetBtn">Start over</button>
+                </header>
+                <nav id="tabs"></nav>
+
+                <div class="card">
+                    <h2>Facility rules</h2>
+                    <ul class="rules" id="rules"></ul>
+                </div>
+                <div class="card" id="briefing"></div>
+                <div id="barWrap">
+                    <div class="muted" id ="barText"></div>
+                    <progress id="bar" max="1" value="0"></progress>
+                </div>
+
+                <div id="banner"></div>
+                <div id="records"></div>
+                <div id="results" hidden></div>
+            </section>
+        </main>
+
+        <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+
+    </body>
+</html>
