@@ -141,7 +141,7 @@ function renderBar() {
 
         // creates completion message and appropriate button
         banner.replaceChildren(
-            h("b", {}, 'Level ${p.level} cleared. '),
+            h("b", {}, `Level ${p.level} cleared. `),
             next ? "The next level is unlocked. ": "You have finished every level. ",
             next ? h("button", {
                 class: "primary",
@@ -149,7 +149,7 @@ function renderBar() {
                 }, `Go to Level ${next.level}`)
                 : h("button", {
                     class: "primary",
-                onclick: () => showResults
+                onclick: showResults
                 }, "View results")
         );
         banner.hidden = false;
@@ -173,7 +173,7 @@ async function loadLevel(lv) {
     );
 
     // request records from flask
-    const data = await api('/api/level/{lv}');
+    const data = await api(`/api/level/${lv}`);
     progress = data.progress;
 
     renderTabs();
@@ -198,7 +198,7 @@ async function startOver() {
 // Displays final results
 async function showResults() {
     // request results from flask
-    const r = await("/api/results");
+    const r = await api("/api/results");
     currentLevel = "results";
     renderTabs();
 
@@ -236,7 +236,7 @@ async function showResults() {
                             h("td", { class: "mono" }, x.record_id),
                             h("td", {}, x.verdict === "allow" ? "Allow": "Block"),
                             h("td", {}, label(x.reason)),
-                            h("td", {}, String(x.attemps)),
+                            h("td", {}, String(x.attempts)),
                             h("td", {}, x.notes || "-"))
                         )
                     )
@@ -249,7 +249,7 @@ async function showResults() {
     window.scrollTo({ top: 0 });
 }
 
-// start voer button
+// start over button
 $('#resetBtn').addEventListener("click", () => {
     if (confirm("Start over? Your progress will be cleared."))
         startOver();
@@ -295,8 +295,8 @@ function renderTool(tool, d) {
                 : line(
                     d.fresh,
                 d.fresh
-                    ? 'Freshness: counter ${d.counter} is newer than the last accepted counter (${d.last_counter}).'
-                    : 'Freshness: counter ${d.counter} is not newer than the last accepted counter (${d.last_counter}).'
+                    ? `Freshness: counter ${d.counter} is newer than the last accepted counter (${d.last_counter}).`
+                    : `Freshness: counter ${d.counter} is not newer than the last accepted counter (${d.last_counter}).`
                 ),
         ];
     }
@@ -309,9 +309,9 @@ function renderTool(tool, d) {
 
         // accepted jobs, flop and energy usage
         return [
-            h("p", {}, `Owner ${d.owner}: ${d.jobs} accepted job${d.jos === 1 ? "" : "s"} so far, including this one.`),
+            h("p", {}, `Owner ${d.owner}: ${d.jobs} accepted job${d.jobs === 1 ? "" : "s"} so far, including this one.`),
             h("p", { class: "mono" }, `FLOPs: ${fmt(d.flops)} (${pct(d.flops, d.flop_limit)} of the ${sci(d.flop_limit)} limit)`),
-            h("p", { class: "mono" }, `Energy: ${fmt(d.energy_kj)} kJ (${pct(d.energy_kj, d.energy_limit_kj)} of the ${sci(d.energy_limit_kj)} limit)`),
+            h("p", { class: "mono" }, `Energy: ${fmt(d.energy_kj)} kJ (${pct(d.energy_kj, d.energy_limit_kj)} of the ${d.energy_limit_kj} limit)`),
         ];
     }
 
@@ -480,7 +480,7 @@ function recordCard(rec) {
             );
 
             // update player's progress, navigation, progress bar
-            progress = r.progress();
+            progress = r.progress;
             renderTabs();
             renderBar();
 

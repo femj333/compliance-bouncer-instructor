@@ -385,7 +385,7 @@ def gate(level):
 """
 Sends index.html to the browser
 """
-@app.route("/")
+@app.get("/")
 def index():
     return render_template("index.html")
 
