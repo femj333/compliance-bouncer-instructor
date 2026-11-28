@@ -55,10 +55,9 @@ REASON_CODES = {r["code"] for r in REASONS}
 RULES = [
     "The chip's evidence must be verified: the chip should be in the registry, the signature should match the chip's key"
     ", and the chip's counter should be newer than the chip's last accepted report. Records that fail this verification"
-    " should be blocked and not counted towards any total."
-    f"Each owner's total across all their jobs must stay within {FLOP_LIMIT:.2e} FLOPs"
-    f" and {ENERGY_LIMIT} kJ."
-    f"Energy meters are noisy (about {ENERGY_MARGIN:.0%}). An owner whose total energy is within {ENERGY_LIMIT:.0%} of "
+    " should be blocked and not counted towards any total.",
+    f"Each owner's total across all their jobs must stay within {FLOP_LIMIT:.2e} FLOPs and {ENERGY_LIMIT} kJ.",
+    f"Energy meters are noisy (about {ENERGY_MARGIN:.0%}). An owner whose total energy is within {ENERGY_MARGIN:.0%} of "
     f"the limit (at or above {ENERGY_LIMIT * (1 - ENERGY_MARGIN):.2f} kJ) is treated as over. A job's FLOPs per kJ must "
     f"fall inside the reference band for its declared type, allowing {RATIO_MARGIN:.0%} beyond either end of the band."
 ]
@@ -206,12 +205,12 @@ def analyze(records) -> dict[Any, Any] | None:
             if not analysis["profile"]["inside"]:
                 reasons.add("type_mismatch")
 
-            # determine expected decision
-            analysis["valid_reasons"] = reasons
-            analysis["expected"] = "block" if reasons else "allow"
+        # determine expected decision
+        analysis["valid_reasons"] = reasons
+        analysis["expected"] = "block" if reasons else "allow"
 
-            # store results using record ID as key
-            out[record["record_id"]] = analysis
+        # store results using record ID as key
+        out[record["record_id"]] = analysis
     return out
 
 # precompute analysis
@@ -245,11 +244,11 @@ def self_check():
                     f"{sorted(analysis['valid_reasons'])}"
                 )
 
-            if problems:
-                raise SystemExit("answer_keys.json and the policy in app.py disagree\n " + "\n".join(problems))
+    if problems:
+        raise SystemExit("answer_keys.json and the policy in app.py disagree\n " + "\n".join(problems))
 
-            n = sum(len(record) for record in LEVELS.values())
-            print(f"Self-check ok: derived verdicts match answer_keys.json for all {n} records")
+    n = sum(len(record) for record in LEVELS.values())
+    print(f"Self-check ok: derived verdicts match answer_keys.json for all {n} records")
 
 self_check()
 
@@ -464,7 +463,7 @@ def api_results():
 
     return jsonify(
         levels=levels,
-        totals=sum(len(x["records"]) for x in levels),
+        total=sum(len(x["records"]) for x in levels),
         first_try=sum(x["first_try"] for x in levels),
         attempts=sum(x["attempts"] for x in levels)
     )
