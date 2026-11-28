@@ -515,8 +515,10 @@ def api_tool(lv, rid, tool):
     if err:
         return err
     a = ANALYSIS[lv].get(rid)
-    if a is None or tool not in ("evidence", "totals", "profile"):
-        return fail("Unknown record or tool.", 404)
+    if a is None:
+        return fail("Unknown record.", 404)
+    if  tool not in ("evidence", "totals", "profile"):
+        return fail("Unknown tool.", 404)
     m = RECORDS[lv][rid]["measured"]
 
     if tool == "evidence":

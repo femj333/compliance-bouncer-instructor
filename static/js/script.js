@@ -28,6 +28,17 @@ function h(tag, props = {}, ...kids) {
     return e;
 }
 
+/* Helper to put content inside HTML elements while ignoring null and false values
+    Params:
+        parent -> the HTML element to add content to
+        kids -> elements to add to parent
+ */
+function add(parent, ...kids) {
+    for (const kid of kids.flat())
+        if (kid != null && kid !== false) parent.append(kid);
+    return parent;
+}
+
 /* Handles communication between frontend and flask
     Params:
         path -> the API endpoint
@@ -96,26 +107,28 @@ function renderTabs() {
     // check if game is complete
     const done = progress.every((p) => p.complete);
 
-    $('#tabs').replaceChildren(
-        ...progress.map((p) => {
-            // create button label
-            const label =
-                `Level ${p.level}` +
-                (p.complete ? " \u2713" : p.unlocked ? "" : " (locked)");
+    const buttons = progress.map((p) => {
+        // create button label
+        const label =
+            `Level ${p.level}` +
+            (p.complete ? " \u2713" : p.unlocked ? "" : " (locked)");
 
-            // create button
-            return h("button", {
-                class: p.level === currentLevel ? "active": "",
-                disabled: !p.unlocked,
-                onclick: () => loadLevel(p.level)
-            }, label);
-        }),
-        // display results button if all levels are complete
-        done ? h("button", {
+        // create button
+        return h("button", {
+            class: p.level === currentLevel ? "active": "",
+            disabled: !p.unlocked,
+            onclick: () => loadLevel(p.level)
+        }, label);
+    });
+
+    // display results button if all levels are complete
+    if (done)
+        buttons.push(h("button", {
             class: currentLevel === "results" ? "active" : "",
             onclick: showResults
-        }, "Results") : null
-    );
+        }, "Results"));
+
+    $('#tabs').replaceChildren(...buttons);
 }
 
 // updates the progress bar for the currently selected level
@@ -515,7 +528,8 @@ function recordCard(rec) {
     });
 
     // put together the record card
-    card.append(
+    add(
+        card,
         // record identification
         h("div", { class: "rec-top" },
             // record id
