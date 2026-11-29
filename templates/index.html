@@ -20,11 +20,11 @@
                 </header>
                 <nav id="tabs"></nav>
 
-                <div class="card">
-                    <h2>Facility rules</h2>
-                    <ul class="rules" id="rules"></ul>
-                </div>
-                <div class="card" id="briefing"></div>
+                <details class="card" id="rulebookCard" open>
+                    <summary><b>Rulebook</b> <span class="muted">(rules and terms unlock as you go)</span></summary>
+                    <div id="rulebook"></div>
+                </details>
+
                 <div id="barWrap">
                     <div class="muted" id ="barText"></div>
                     <progress id="bar" max="1" value="0"></progress>

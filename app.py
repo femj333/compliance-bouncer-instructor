@@ -15,69 +15,76 @@ import json
 import os
 import secrets
 import threading
+from idlelib import outwin
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, request, send_from_directory, session, render_template
+from flask import Flask, jsonify, request, session, render_template
 
-from check_content import rid
 from verify import verify_signature
 
 # load game data
 BASE = Path(__file__).resolve().parent
-GAME = json.loads((BASE / "game_data.json").read_text())
-KEYS = json.loads((BASE / "answer_keys.json").read_text())
+
+def load(name):
+    return json.loads((BASE / name).read_text(encoding="utf-8"))
+
+GAME = load("game_data.json")
+KEYS = load("answer_keys.json")
+FEEDBACK = load("content/feedback.json")
+RULEBOOK = load("content/rulebook.json")
+SHIFTS = load("content/shifts.json")["shifts"]
+TOOLS = load("content/tools.json")["tools"]
+TOOL_INFO = {t["id"]: t for t in TOOLS}
 
 CONFIG, REGISTRY, LEVELS = GAME["config"], GAME["registry"], GAME["levels"]
 FLOP_LIMIT = CONFIG["flop_limit"]
 ENERGY_LIMIT = CONFIG["energy_limit_kj"]
 RANGES = CONFIG["reference_ranges"]
+LEVEL_IDS = sorted(LEVELS, key=int)
 
 # tolerances
 ENERGY_MARGIN = 0.05
 RATIO_MARGIN = 0.1
+
+# can change based on instructor preferences
 REQUIRE_EXPLANATION = False
+REVEAL_CORRECT_REASON = True
 
-# choices shown in drop down for each record
-REASONS = [
-    {"code": "legitimate", "label": "Passed every check (legitimate)"},
-    {"code": "unregistered_chip", "label": "Chip is not in the registry"},
-    {"code": "bad_signature", "label": "Signature does not match the chip's key"},
-    {"code": "stale_counter", "label": "Counter is not newer than the chip's last report"},
-    {"code": "over_flops_limit", "label": "Owner's total FLOPs are over the limit"},
-    {"code": "over_energy_limit", "label": "Owner's total energy is over the limit"},
-    {"code": "type_mismatch", "label": "FLOPs per kJ doesn't fit the declared workload type"},
-]
-# extract code from each reason
-REASON_CODES = {r["code"] for r in REASONS}
-
-# game rules and level descriptions
-RULES = [
-    "The chip's evidence must be verified: the chip should be in the registry, the signature should match the chip's key"
-    ", and the chip's counter should be newer than the chip's last accepted report. Records that fail this verification"
-    " should be blocked and not counted towards any total.",
-    f"Each owner's total across all their jobs must stay within {FLOP_LIMIT:.2e} FLOPs and {ENERGY_LIMIT} kJ.",
-    f"Energy meters are noisy (about {ENERGY_MARGIN:.0%}). An owner whose total energy is within {ENERGY_MARGIN:.0%} of "
-    f"the limit (at or above {ENERGY_LIMIT * (1 - ENERGY_MARGIN):.2f} kJ) is treated as over. A job's FLOPs per kJ must "
-    f"fall inside the reference band for its declared type, allowing {RATIO_MARGIN:.0%} beyond either end of the band."
-]
-
-LEVEL_BRIEFINGS = {
-    "1": "Only honest jobs, some very obviously over the limit, so a simple threshold check will catch them. It also "
-         "includes two types of forged records: one whose FLOP value was edited after signing, and one signed by a chip "
-         "that is not in the registry.",
-    "2": "Jobs that split a large run into many small chunks under different job IDs. Students must track cumulative "
-         "compute per actor rather than per job. It also includes replayed records, where an actor resubmits an old, "
-         "validly signed low-FLOP report, so students must track each chip’s counter. Totals are tracked by the chip’s "
-         "registered owner, not by job ID.",
-    "3": "Jobs whose declared workload type doesn’t match their measured profile. Students must check claims against "
-         "reference ranges for that type. Because the declared type is unsigned, a valid signature says nothing about "
-         "it. In the hardest case the backward pass runs in kernels the FLOP meter does not count, so the signed record "
-         "under-reports FLOPs and only the energy data exposed it.",
-    "4": "Measurement noise and borderline legitimate jobs, so rigid thresholds start blocking innocent jobs. Policies"
-         " must use justifiable tolerance bands instead of guesswork. Earlier forged and replayed records reappear as "
-         "regression checks."
+# order used when on record has several valid reasons
+REASON_ORDER = ["endorsement", "integrity", "freshness", "flop_cap", "energy_cap", "profile_mismatch", "noise_margin"]
+CHECK_NAMES = {
+    "endorsement": "registry",
+    "integrity": "seal",
+    "freshness": "counter",
+    "flop_cap": "FLOP cap",
+    "energy_cap": "energy cap",
+    "profile_mismatch": "profile",
+    "noise_margin": "noise margin",
 }
+# extract code from each reason
+REASON_LABELS = {code: r["label"] for code, r in FEEDBACK["reasons"].items()}
+WRONG_ALLOW = "Not quite. Something about this record should have been caught. Try the tools."
+
+# --- text helpers ---
+class SafeDict(dict):
+    def __missing__(self, key):
+        return "{" + key + "}"
+
+def fmt(template, values):
+    return template.format_map(SafeDict(values))
+
+SUPERSCRIPT = str.maketrans("0123456789-", "\u2070\u00b9\u00b2\u0b03\u2074\u2075\u2076\u2077\u2078\u2079\u207b")
+
+"""2.12e12 -> '2.12 x 10^12 (with actual multiplication sign and superscript)"""
+def sci(n):
+    if not n:
+        return "0"
+    mantissa, exponent = f"{n:.2e}".split("e")
+    return f"{float(mantissa):g} \u00d7 10{str(int(exponent)).translate(SUPERSCRIPT)}"
+
+def ratio_text(ratio):
+    return "n/a" if ratio is None else f"{ratio / 1e9:.0f} \u00d7 10\u2079"
 
 """
 Checks whether a record's measured performance matches its declared workload type
@@ -124,10 +131,7 @@ def profile_of(record) -> dict:
     }
 
 """
-Takes all of the records for a level and determines which ones should be allowed or blocked with reasons
-
-Params:
-    records -> all of the records for one level
+Determines which records for every level should be allowed or blocked with reasons
     
 Returns:
     dict: the analysis result including:
@@ -142,87 +146,101 @@ Returns:
         valid_reasons -> why the record was blocked
         expected -> allow/block decision
 """
-def analyze(records) -> dict[Any, Any] | None:
-    last_counter, totals, out = {}, {}, {}
+def analyze_all() :
+    last_counter, result= {}, {}
 
-    for record in records:
-        measured = record["measured"]
-        chip = measured["chip_id"]
-        entry = REGISTRY.get(chip)
+    for level in LEVEL_IDS:
+        active = set(SHIFTS[level]["reasons_unlocked"])
+        totals, out = {}, {}
 
-        # check if chip is in registry
-        endorsed = entry is not None
-        # verify the chip's signature
-        sig_valid = verify_signature(record, entry["public_key"]) if endorsed else None
-        # check chip's counter
-        last = last_counter.get(chip, 0)
-        fresh = (measured["counter"] > last) if endorsed else None
-        # combine endorsement, signature, and counter checks
-        evidence_valid = bool(endorsed and sig_valid and fresh)
+        for record in LEVELS[level]:
+            measured = record["measured"]
+            chip = measured["chip_id"]
+            entry = REGISTRY.get(chip)
 
-        # analysis dictionary
-        analysis = {
-            "endorsed": endorsed,
-            "signature_valid": sig_valid,
-            "fresh": fresh,
-            "last_counter": last,
-            "owner": entry["owner"] if endorsed else None,
-            "evidence_valid": evidence_valid,
-            "totals": None,
-            "profile": profile_of(record)}
-        reasons = set()
+            # check if chip is in registry
+            endorsed = entry is not None
+            # verify the chip's signature
+            sig_valid = verify_signature(record, entry["public_key"]) if endorsed else None
+            # check chip's counter
+            last = last_counter.get(chip, 0)
+            fresh = (measured["counter"] > last) if endorsed else None
 
-        # add reasons for blocked chips
-        if not endorsed:
-            reasons.add("unregistered_chip")
-        else:
-            if not sig_valid:
-                reasons.add("bad_signature")
-            if not fresh:
-                reasons.add("stale_counter")
+            # add reasons for blocked chips
+            reasons = set()
+            if "endorsement" in active and not endorsed:
+                reasons.add("endorsement")
+            if "integrity" in active and endorsed and not sig_valid:
+                reasons.add("integrity")
+            if "freshness" in active and endorsed and not fresh:
+                reasons.add("freshness")
+            trusted = endorsed and not reasons
 
-        # only count records with valid evidence
-        if evidence_valid:
-            last_counter[chip] = measured["counter"]
+            owner, snapshot = (entry["owner"] if endorsed else None), None
+            # only count records with valid evidence
+            if trusted:
+                last_counter[chip] = max(last, measured["counter"])
 
-            # chip owner's first record submission
-            t = totals.setdefault(
-                entry["owner"],
-                {"jobs": 0, "flops": 0, "energy_kj": 0.0}
-            )
+                # chip owner's first record submission
+                t = totals.setdefault(
+                    entry["owner"],
+                    {"jobs": 0, "flops": 0, "energy_kj": 0.0}
+                )
 
-            # update cumulative totals for owner
-            t["jobs"] += 1
-            t["flops"] += measured["flops"]
-            t["energy_kj"] += measured["energy_kj"]
-            analysis["totals"] = dict(t)
+                # update cumulative totals for owner
+                t["jobs"] += 1
+                t["flops"] += measured["flops"]
+                t["energy_kj"] += measured["energy_kj"]
+                snapshot = dict(t)
 
-            # check limits
-            if t["flops"] > FLOP_LIMIT:
-                reasons.add("over_flops_limit")
-            if t["energy_kj"] > ENERGY_LIMIT * (1 - ENERGY_MARGIN):
-                reasons.add("over_energy_limit")
-            if not analysis["profile"]["inside"]:
-                reasons.add("type_mismatch")
+                # check limits
+                if "flop_cap" in active and t["flops"] > FLOP_LIMIT:
+                    reasons.add("flop_cap")
+                if "energy_cap" in active and t["energy_kj"] > ENERGY_LIMIT:
+                    reasons.add("energy_cap")
+                elif "noise_margin" in active and t["energy_kj"] > ENERGY_LIMIT * (1 - ENERGY_MARGIN):
+                    reasons.add("noise_margin")
+                if "profile_mismatch" in active and profile_of(record)["inside"] is not True:
+                    reasons.add("profile_mismatch")
 
-        # determine expected decision
-        analysis["valid_reasons"] = reasons
-        analysis["expected"] = "block" if reasons else "allow"
-
-        # store results using record ID as key
-        out[record["record_id"]] = analysis
-    return out
+            # determine expected decision
+            profile = profile_of(record)
+            expected = "block" if reasons else "allow"
+            out[record["record_id"]] = {
+                "endorsed": endorsed,
+                "signature_valid": sig_valid,
+                "fresh": fresh,
+                "last_counter": last,
+                "owner": owner,
+                "trusted": trusted,
+                "totals": snapshot,
+                "profile": profile,
+                "valid_reasons": reasons,
+                "expected": expected,
+                "passed": ", ".join(CHECK_NAMES[c] for c in REASON_ORDER if c in active),
+                "facts": {
+                    "chip": chip,
+                    "owner": owner or chip,
+                    "counter": measured["counter"],
+                    "last_counter": last,
+                    "total_flops": sci(snapshot["flops"]) if snapshot else "",
+                    "flop_limit": sci(FLOP_LIMIT),
+                    "total_energy": f"{snapshot['energy_kj']:.2f}" if snapshot else "",
+                    "energy_limit": f"{ENERGY_LIMIT} kJ",
+                    "ratio": ratio_text(profile["flops_per_kj"]),
+                    "type": record["declared_type"],
+                }
+            }
+        result[level] = out
+    return result
 
 # precompute analysis
-ANALYSIS = {
-    level: analyze(records)
-    for level, records, in LEVELS.items()
-}
+ANALYSIS = analyze_all()
 RECORDS = {
     level: {record["record_id"]: record for record in records}
     for level, records in LEVELS.items()
 }
-LEVEL_IDS = sorted(LEVELS, key=int)
+
 
 """
 Checks whether the security analysis agrees with the answer key
@@ -231,6 +249,10 @@ def self_check():
     problems = []
 
     for level in LEVEL_IDS:
+        if level not in SHIFTS:
+            problems.append(f"level {level} missing from shifts.json")
+            continue
+
         for rid, analysis in ANALYSIS[level].items():
             # expected answer
             key = KEYS.get(level, {}).get(rid)
@@ -238,6 +260,7 @@ def self_check():
             # check for missing answers
             if key is None:
                 problems.append(f"{rid}: missing from answer_keys.json")
+                continue
             elif key["verdict"] != analysis["expected"]: # compare decisions
                 problems.append(
                     f"{rid}: answer key says {key['verdict']}, but the rules give {analysis['expected']} "
@@ -379,6 +402,40 @@ def gate(level):
         return None, fail("Finish the previous level first", 403)
     return p, None
 
+"""
+Title, briefing, and the reasons and tools unlocked at the specified level
+
+Params:
+    level -> the level to get info about
+"""
+def level_metadata(level):
+    s = SHIFTS[level]
+
+    briefing = {
+        "flop_limit": sci(FLOP_LIMIT),
+        "energy_limit_kj": f"{ENERGY_LIMIT}"
+    }
+
+    tools = [{
+        "id": t,
+        "name": TOOL_INFO[t]["name"],
+        "shows": TOOL_INFO[t]["shows"],
+        "cannot_tell_you" : TOOL_INFO[t]["cannot_tell_you"],
+        "optional": TOOL_INFO[t].get("optional", False)
+    } for t in s["tools_unlocked"] if t not in ("record_card", "stamp")]
+
+    reasons = [{
+        "code": c,
+        "label": REASON_LABELS[c]
+    } for c in s["reasons_unlocked"]]
+
+    return {
+        "title": s["title"],
+        "briefing": briefing,
+        "tools": tools,
+        "reasons": reasons
+    }
+
 # --- API endpoints ---
 
 """
@@ -394,12 +451,7 @@ Provides the frontend with the games configuration
 @app.get("/api/config")
 def api_config():
     return jsonify(
-        flop_limit=FLOP_LIMIT,
-        energy_limit_kj=ENERGY_LIMIT,
-        reference_ranges=RANGES,
-        reasons=REASONS,
-        rules=RULES,
-        briefings=LEVEL_BRIEFINGS,
+        reasons=REASON_LABELS,
         require_explanation=REQUIRE_EXPLANATION,
         levels=LEVEL_IDS
     )
@@ -426,6 +478,33 @@ def api_reset():
     return jsonify(ok=True)
 
 """
+Retrieves rule and glossary terms up to highest unlocked level
+"""
+@app.get("/api/rulebook")
+def api_rulebook():
+    p = current_progress()
+
+    top = max(int(level) for level in LEVEL_IDS if unlocked(p, level))
+
+    values = {
+        "flop_limit": sci(FLOP_LIMIT),
+        "energy_limit": f"{ENERGY_LIMIT}",
+        "energy_margin_limit": f"{ENERGY_LIMIT  * (1 - ENERGY_MARGIN):.2f}",
+    }
+    rules = [{
+        "id": r["id"],
+        "level": r["level"],
+        "text": fmt(r["text"], values)
+    } for r in RULEBOOK["rules"] if r["level"] <= top]
+
+    glossary = [g for g in RULEBOOK["glossary"] if g["level"] <= top]
+
+    return jsonify(
+        rules=rules,
+        glossary=glossary,
+    )
+
+"""
 Retrieves the player's final results
 """
 @app.get("/api/results")
@@ -447,6 +526,8 @@ def api_results():
                 "verdict": s["verdict"],
                 "reason": s["reason"],
                 "notes": s["notes"],
+                "message": s["message"],
+                "stamp": s["stamp"],
                 "attempts": sum(
                     1 for x in L["attempts"] if x["record_id"] == rid
                 )
@@ -454,6 +535,7 @@ def api_results():
 
         levels.append({
             "level": level,
+            "title": SHIFTS[level]["title"],
             "records": rows,
             "first_try": sum(
                 1 for r in rows if r["attempts"] == 1
@@ -497,8 +579,28 @@ def api_level(lv):
     return jsonify(
         level=lv,
         records=records,
-        progress=progress_summary(p)
+        progress=progress_summary(p),
+        **level_metadata(lv)
     )
+
+def owner_key(record):
+    chip = record["measured"]["chip"]
+    entry = REGISTRY.get(chip)
+    return entry["owner"] if entry else chip
+
+"""
+Guided record gets a walkthrough built from guided_steps
+"""
+def hint_for(lv, rid):
+    s = SHIFTS[lv]
+    if rid == s.get("guided_record"):
+        names = []
+        for step in s["guided_steps"]:
+            name = TOOL_INFO[step["tool"]]["name"]
+            if step["tool"] not in ("stamp", "record_card") and name not in names:
+                names.append(name)
+        return "Start here: " + ", then ".join(names) + ". Then stamp your decision."
+    return s["records"].get(rid, {}).get("hint", "No hint for this record")
 
 """
 Provides the player with additional verification tools for a record
@@ -515,25 +617,36 @@ def api_tool(lv, rid, tool):
         return err
     a = ANALYSIS[lv].get(rid)
     if a is None:
-        return fail("Unknown record.", 404)
-    if  tool not in ("evidence", "totals", "profile"):
-        return fail("Unknown tool.", 404)
-    m = RECORDS[lv][rid]["measured"]
+        return fail("Unknown record {rid!r} not in level {lv}.", 404)
+    if  tool not in TOOL_INFO or tool not in SHIFTS[lv]["tools_unlocked"]:
+        return fail("That tool isn't available at this level.", 404)
+    record = RECORDS[lv][rid]
+    m = record["measured"]
 
-    if tool == "evidence":
+    if tool == "registry":
         return jsonify(
             chip_id=m["chip_id"],
-            counter=m["counter"],
-            endorsed=a["endorsed"],
+            listed=a["endorsed"],
             owner=a["owner"],
-            signature_valid=a["signature_valid"],
+        )
+    if tool == "counter_ledger":
+        return jsonify(
+            counter=m["counter"],
             fresh=a["fresh"],
             last_counter=a["last_counter"],
-            passed=a["evidence_valid"]
         )
-    if tool == "totals":
-        if not a["evidence_valid"]:
-            return jsonify(charged=False)
+    if tool == "signature":
+        return jsonify(
+            listed=a["endorsed"],
+            valid=a["signature_valid"]
+        )
+    if tool == "owner_tally":
+        if not a["trusted"]:
+            return jsonify(
+                charged=False,
+            )
+
+        energy_from = TOOL_INFO["owner_tally"].get("energy_unlock_level", 1)
         return jsonify(
             charged=True,
             owner=a["owner"],
@@ -541,10 +654,101 @@ def api_tool(lv, rid, tool):
             energy_limit_kj=ENERGY_LIMIT,
             jobs=a["totals"]["jobs"],
             flops=a["totals"]["flops"],
-            energy_kj=round(a["totals"]["energy_kj"], 4)
+            energy_kj=round(a["totals"]["energy_kj"], 4),
+            show_energy=int(lv) >= energy_from,
+            is_inference=record["declared_type"] == "inference"
         )
 
-    return jsonify(a["profile"])
+    if tool == "profile_gauge":
+        ratio = a["profile"]["flops_per_kj"]
+        bands = []
+
+        # reference ranges
+        for name, band in RANGES.items():
+            low, high = band["flops_per_kj"]
+            bands.append({
+                "type": name,
+                "low": low,
+                "high": high,
+                "wide_low": low * (1 - RATIO_MARGIN),
+                "wide_high": high * (1 + RATIO_MARGIN),
+            })
+
+        fits = [b["type"] for b in bands if ratio is not None and b["wide_low"] <= ratio <= b["wide_high"]]
+
+        return jsonify(
+            ratio=ratio,
+            declared_type=record["declared_type"],
+            bands=bands,
+            fits=fits,
+            tolerance=RATIO_MARGIN,
+            inside_declared=a["profile"]["inside"]
+        )
+
+    if tool == "case_file":
+        me, entries = owner_key(record), []
+        for level in LEVEL_IDS:
+            for other in LEVELS[level]:
+                if level == lv and other["record_id"] == rid:
+                    break
+                om = other["measured"]
+                if om["job_id"] == m["job_id"] and owner_key(other) == me:
+                    entries.append({
+                        "record_id": other["record_id"],
+                        "level": level,
+                        "counter": om["counter"],
+                        "flops": om["flops"],
+                        "energy_kj": om["energy_kj"],
+                        "declared_type": other["declared_type"],
+                    })
+            if level == lv:
+                break
+        return jsonify(
+            entries=entries
+        )
+
+    if tool == "noise_overlay":
+        if not a["trusted"]:
+            return jsonify(
+                charged=False
+            )
+
+        total = a["totals"]["energy_kj"]
+        zone = "over" if total > ENERGY_LIMIT else "margin" if total > ENERGY_LIMIT * (1 - ENERGY_MARGIN) else "clear"
+
+        return jsonify(
+            charged=True,
+            total_energy = round(total, 4),
+            energy_limit=ENERGY_LIMIT,
+            margin_limit = round(ENERGY_LIMIT * (1 - ENERGY_MARGIN), 4),
+            zone=zone
+        )
+
+    if tool == "hint":
+        return jsonify(
+            text=hint_for(lv, rid)
+        )
+
+"""
+Returns (correct, verdict_ok, reason_ok, message) for one answer
+"""
+def judge(a, verdict, reason):
+    expected, facts, other = a["expected"], a["facts"], FEEDBACK["other"]
+
+    if expected == "allow":
+        if verdict == "allow":
+            return True, True, True, fmt(other["allow_ok"], {**facts, "passed": a["passed"]})
+        return False, False, False, fmt(other["false_block"], {**facts, "passed": a["passed"]})
+    if verdict == "allow":
+        return False, False, False, WRONG_ALLOW
+    if reason in a["valid_reasons"]:
+        return True, True, True, fmt(FEEDBACK["reasons"][reason]["debrief"], facts)
+    if not REVEAL_CORRECT_REASON:
+        return False, True, False, "Right call, wrong reason."
+    primary = min(a["valid_reasons"], key=REASON_ORDER.index)
+
+    return False, True, False, fmt(other["wrong_reason"], {"correct": REASON_LABELS[primary],
+                                                           "chosen": REASON_LABELS.get(reason, reason)})
 
 """
 Processes the player's decision about a record
@@ -567,17 +771,21 @@ def api_answer(lv):
         a = ANALYSIS[lv].get(rid)
 
         if a is None:
-            return fail("Unknown record.", 404)
-        if verdict not in ("allow", "block") or reason not in REASON_CODES:
-            return fail("Choose a decision and a reason.")
+            return fail("Unknown record {rid!} in level {lv}.", 404)
+        if verdict not in ("allow", "block"):
+            return fail("Choose Allow or Block.")
+        if verdict == "block" and reason not in SHIFTS[lv]["reasons_unlocked"]:
+            return fail("Choose a reason for blocking.")
+        if verdict == "allow":
+            reason = None
         if REQUIRE_EXPLANATION and len(notes) < 10:
             return fail("Please add a short explanation of your reasoning.")
 
         L = p["levels"][lv]
-        if rid not in L["solved"]:
-            verdict_ok = verdict == a["expected"]
-            reason_ok = (reason == "legitimate") if a["expected"] == "allow" else (reason in a["valid_reasons"])
-            correct = verdict_ok and reason_ok
+        if rid in L["solved"]:
+            correct, verdict_ok, reason_ok, message = True, True, True, "Already solved."
+        else:
+            correct, verdict_ok, reason_ok, message = judge(a, verdict, reason)
             L["attempts"].append({
                 "record_id": rid,
                 "verdict": verdict,
@@ -585,25 +793,23 @@ def api_answer(lv):
                 "correct": correct
             })
             if correct:
+                stamp = "ALLOWED" if verdict == "allow" else FEEDBACK["reasons"][reason]["stamp"]
                 L["solved"][rid] = {
                     "verdict": verdict,
                     "reason": reason,
-                    "notes": notes
+                    "notes": notes,
+                    "message": message,
+                    "stamp": stamp
                 }
-            if correct:
-                message = "Correct."
-            elif not verdict_ok:
-                message = "Not quite. That decision is wrong. Try the verification tools."
-            else:
-                message = "Right decision, but that reason doesn't apply to this record."
-        else:
-            correct, verdict_ok, reason_ok, message = True, True, True, "Already solved."
+
+        solved = L["solved"].get(rid, {})
 
         return jsonify(
             correct=correct,
             verdict_correct=verdict_ok,
             reason_correct=reason_ok,
             message=message,
+            stamp=solved.get("stamp"),
             level_complete=level_complete(p, lv),
             progress=progress_summary(p)
         )

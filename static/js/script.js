@@ -23,7 +23,7 @@ function h(tag, props = {}, ...kids) {
             e.setAttribute(k, v === true ? "" : v);
     }
     // add child elements
-    for (const kid of kids.flat()) if (kid != null) e.append(kid);
+    add(e, ...kids)
 
     return e;
 }
@@ -72,12 +72,33 @@ async function api(path, opts={}) {
 // format numbers before displaying
 const fmt = (n) =>
     Number(n).toLocaleString("en-US", { maximumFractionDigits: 4 });
-const sci = (n) =>
-    Number(n).toExponential(2);
-const pct = (a, b) =>
-    Math.round((a / b) * 100) + "%";
+const SUPERSCRIPT = {
+    "0": "\u2070",
+    "1": "\u00b9",
+    "2": "\u00b2",
+    "3": "\u0b03",
+    "4": "\u2074",
+    "5": "\u2075",
+    "6": "\u2076",
+    "7": "\u2077",
+    "8": "\u2078",
+    "9": "\u2079",
+    "-": "\u207b"
+}
+
+function sciText (n) {
+    n = Number(n);
+    if (!n) return "0";
+    const [mantissa, exponent] = n.toExponential(2).split("e");
+    const sup = String(parseInt(exponent, 10)).split("").map((c) => SUPERSCRIPT[c] || c).join("");
+    return `${parseFloat(mantissa)} \u00d7 10${sup}`;
+}
 
 let config, progress, currentLevel = null;
+let meta = {
+    tools: [],
+    reasons: []
+};
 
 // Initializes the game when the webpage loads
 async function boot(){
@@ -85,11 +106,6 @@ async function boot(){
     config = await api("/api/config");
     const me = await api("/api/me");
     progress = me.progress;
-
-    // display the facility rules
-    $('#rules').replaceChildren(
-        ...config.rules.map((r) => h("li", {}, r))
-    );
 
     // player finished game
     if (progress.every((p) => p.complete))
@@ -169,6 +185,22 @@ function renderBar() {
     } else banner.hidden = true;
 }
 
+/* Loads the rules and glossary terms unlocked so far */
+async function renderRulebook() {
+    const ruleBook = await api("/api/rulebook");
+
+    $('#rulebook').replaceChildren(
+        h("h2", {}, "Rules"),
+        h("ul", { class: "Rules" }, ruleBook.rules.map((r) =>
+            h("li", {}, r.text, Number(r.level) === Number(level)
+                ? h("span", { class: "tag new" }, "new")
+                : null))),
+        h("details", {},
+            h("summary", {}, "Glossary"),
+            h("dl", {}, ruleBook.glossary.flatMap((g) =>
+                [h("dt", {}, g.term), h("dd", {}, g.definition)]))));
+}
+
 /* Loads the records for a specified level
     Params:
         lv -> the level
@@ -179,19 +211,19 @@ async function loadLevel(lv) {
     $('#briefing').hidden = false;
     $('#barWrap').hidden = false;
 
-    // briefing header and description
-    $('#briefing').replaceChildren(
-        h("h2", {}, `Level ${lv}`),
-        h("div", {}, config.briefings[lv] || "")
-    );
-
     // request records from flask
     const data = await api(`/api/level/${lv}`);
     progress = data.progress;
+    meta = data;
 
+    // level briefing
+    $('#briefing').replaceChildren(
+        h("h2", {}, `Level ${lv}: ${data.title}`),
+        h("div", {}, data.briefing)
+    );
     renderTabs();
     renderBar();
-
+    await renderRulebook();
     // display all records
     $('#records').replaceChildren(
         ...data.records.map(recordCard)
@@ -215,13 +247,12 @@ async function showResults() {
     currentLevel = "results";
     renderTabs();
 
-    for (const id of ['#briefing', '#barWrap', '#banner'])
+    for (const id of ['#briefing', '#barWrap', '#banner', '#rulebookCard'])
         $(id).hidden = true;
     $('#records').replaceChildren();
 
-    // convert reason codes into readable labels
-    const label = (code) =>
-        (config.reasons.find((x) => x.code === code) || {}).label || code;
+    const callText = (x) =>
+        x.verdict === "allow" ? "Allow" : `Block: ${config.reasons[x.reason] || x.reason}`
 
     // build results page
     $('#results').replaceChildren(
@@ -240,16 +271,16 @@ async function showResults() {
                 h("div", { class: "tablewrap" }, h("table", {},
                     h("thead", {},
                         h("tr", {},
-                            ["Record", "Decision", "Reason", "Tries", "Your explanation"]
+                            ["Record", "Your Call", "Tries", "Why", "Your explanation"]
                                 .map((t) => h("th", {}, t))
                         )
                     ),
                     h("tbody", {},
                         L.records.map((x) => h("tr", {},
                             h("td", { class: "mono" }, x.record_id),
-                            h("td", {}, x.verdict === "allow" ? "Allow": "Block"),
-                            h("td", {}, label(x.reason)),
+                            h("td", {}, callText(x)),
                             h("td", {}, String(x.attempts)),
+                            h("td", {}, x.message),
                             h("td", {}, x.notes || "-"))
                         )
                     )
@@ -284,71 +315,190 @@ function line(ok, text) {
     );
 }
 
+/* A labeled bar showing how much of a cap is used */
+function meter(label, value, cap, text) {
+    const pct = Math.min(100, (value / cap) * 100);
+
+    return h("div", { class: "meter-row" },
+        h("span", {}, label),
+        h("div", { class: "meter" },
+            h("div", { class: "fill" + (value > cap ? " over" : ""), style: `width:${pct}%`})),
+        h("span", { class: "meter-text mono" }, text)
+    );
+}
+
+/* The profile gauge */
+function gauge(d) {
+    const top = Math.max(...d.bands.map((b) => b.wide_high), d.ratio) * 1.08;
+    const x = (v) =>
+        `${(v / top) * 100}%`;
+    const rows = d.bands.map((b) => h("div", { class: "track-row" },
+        h("span", {}, b.type),
+        h("div", { class: "track" },
+            h("div", {
+                class: `band wide ${b.type}`,
+                style: `left:${x(b.wide_low)};width:${x(b.wide_high - b.wide_low)}`}
+            ),
+            h("div", {
+                class: `band core ${b.type}`,
+                style: `left:${x(b.low)};width:${x(b.high - b.low)}`}
+            ),
+            h("div", {
+                class: "needle",
+                style: `left:${x(d.ratio)}`,
+                title: sciText(d.ratio) }
+            )
+        )));
+
+    return h("div", {},
+            h("div", { class: "axis" },
+                h("span", {}, "0"),
+                h("span", {}, `${sciText(top)} FLOPs per kJ`)),
+            rows);
+}
+
+/* The energy bar with the noise margin shaded, and a needle at the owner's total */
+function noiseBar(d) {
+    const top = Math.max(d.energy_limit * 1.1, d.total_energy * 1.05);
+    const x = (v) =>
+        `${(v / top ) * 100}%`
+
+    return h("div", { class: "track-row" },
+            h("span", { }, "energy"),
+            h("div", { class: "track" },
+                h("div", {
+                    class: "band zone clear",
+                    style: `left:0;width:${x(d.margin_limit)}`
+                }),
+                h("div", {
+                    class: "band zone margin",
+                    style: `left:${x(d.margin_limit)};width:${x(d.energy_limit - d.margin_limit)}`
+                }),
+                h("div", {
+                    class: "band zone over",
+                    style: `left:${x(d.energy_limit)};right:0`
+                }),
+                h("div", {
+                class: "needle",
+                style: `left:${x(d.total_energy)}`,
+                title: `${d.total_energy} kJ` }
+                )
+            ));
+}
+
 /* Determines how to display the results of the verification tool
     Params:
         tool -> the tool being used (evidence, totals, profile)
         d -> data returned by flask
  */
 function renderTool(tool, d) {
-    if (tool === "evidence") {
+    if (tool === "registry")
+        return [d.listed
+            ? line(true, `${d.chip_id} is in the registry (owner ${d.owner}).`)
+            : line(false, `${d.chip_id} is not in the registry.`)
+        ];
+
+    if (tool === "signature")
         return [
-            d.endorsed // check if chip in registry
-                ? line(true, `Endorsement: ${d.chip_id} is in the registry (owner ${d.owner}).`)
-                : line(false, `Endorsement: ${d.chip_id} is not in the registry.`),
-            d.signature_valid === null // check if signature valid
-                ? h("p", { class: "muted" }, "Integrity: not checked (unknown chip).")
+            d.valid === null // check if signature valid
+                ? h("p", { class: "muted" }, "No registered key to check against.")
                 : line(
                     d.signature_valid,
                     d.signature_valid
-                        ? "Integrity: the signature matches the chip's key."
-                        : "Integrity: the signature does not match the chip's key."
-                ),
-            d.fresh === null // check if chip is fresh
-                ? h("p", { class: "muted" }, "Freshness: not checked (unknown chip).")
-                : line(
-                    d.fresh,
-                d.fresh
-                    ? `Freshness: counter ${d.counter} is newer than the last accepted counter (${d.last_counter}).`
-                    : `Freshness: counter ${d.counter} is not newer than the last accepted counter (${d.last_counter}).`
-                ),
+                        ? "The seal matches the registered key."
+                        : "The seal does not match the registered key."
+                )
         ];
-    }
 
-    if (tool === "totals") {
+    if (tool === "counter_ledger")
+        return [
+            d.fresh === null // check if chip is fresh
+                ? h("p", { class: "muted" }, "Unknown chip: nothing to compare against.")
+                : line(
+                    d.fresh, `Counter ${d.counter} last accepted ${d.last_counter}.` +
+                    (d.fresh ? "Higher, so it's new." : "Not higher, so it's not new.")
+                )
+        ];
+
+    if (tool === "owner_tally") {
         // check if records passed evidence checks
         if (!d.charged) return [
-            h("p", {}, "This record fails the evidence checks, so it is not charged to any owner.")
+            h("p", {}, "This report isn't trusted, so it is not charged to any owner.")
         ];
 
         // accepted jobs, flop and energy usage
         return [
             h("p", {}, `Owner ${d.owner}: ${d.jobs} accepted job${d.jobs === 1 ? "" : "s"} so far, including this one.`),
-            h("p", { class: "mono" }, `FLOPs: ${fmt(d.flops)} (${pct(d.flops, d.flop_limit)} of the ${sci(d.flop_limit)} limit)`),
-            h("p", { class: "mono" }, `Energy: ${fmt(d.energy_kj)} kJ (${pct(d.energy_kj, d.energy_limit_kj)} of the ${d.energy_limit_kj} limit)`),
+            meter("FLOPS (training)", d.flops, d.flop_limit, `${sciText(d.flops)} of ${sciText(d.flop_limit)}`),
+            d.show_energy
+                ? meter("Energy", d.energy_kj, d.energy_limit_kj, `${fmt(d.energy_kj)} of ${d.energy_limit_kj}  kJ`)
+                : null,
         ];
     }
 
-    // check valid ratio
-    if (d.flops_per_kj == null)
-        return[
-            h("p", {}, `No reference and for declared type "${d.declared_type}".`)
+    if (tool === "profile_gauge") {
+        // check valid ratio
+        if (d.flops_per_kj == null)
+            return[
+                h("p", {}, `No reference band for declared type "${d.declared_type}".`)
+            ];
+
+        const fits = d.fits.length ? d.fits.join(" and ") : "neither type";
+        return [
+            gauge(d),
+            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance.`),
+            line(d.inside_declared, d.inside_declared
+                ? `The claim "${d.declared_type} fits.`
+                : `The claim "${d.declared_type} doesn't fit.` )
         ];
 
-    // reference ranges
-    const [low, high] = d.band;
-    const [wlow, whigh] = d.band_with_tolerance;
+    }
 
-    return[
-        h("p", { class: "mono" }, `FLOPs per kJ: ${sci(d.flops_per_kj)}`),
-        h("p", { class: "mono" }, `Reference band for "${d.declared_type}": ${sci(low)} to ${sci(high)}`),
-        h("p", { class: "mono" }, `With ${Math.round(d.tolerance * 100)}% tolerance: ${sci(wlow)} to ${sci(whigh)}`),
-        line(
-            d.inside,
-            d.inside
-                ? "Inside the tolerance band."
-                : "Outside the tolerance band."
-        ),
-    ];
+    if (tool === "case_file") {
+        if (!d.entries.length)
+            return [
+                h("p", {}, "No earlier reports for this owner and job.")
+            ];
+
+        return [
+            h("div", { class: "tablewrap" },
+                h("table", {},
+                    h("thead", {},
+                        h("tr", {}, ["Record", "Counter", "FLOPs", "Energy(kJ)", "Declared"].map((t) =>
+                            h("th", {}, t)))),
+                    h("tbody", {}, d.entries.map((e) =>
+                        h("tr", {},
+                            h("td", { class: "mono" }, e.record_id),
+                            h("td", {}, String(e.counter)),
+                            h("td", { class: "mono" }, fmt(e.flops)),
+                            h("td", {}, String(e.energy_kj)), h("td", {}, e.declared_type)
+                        ))
+                    )))
+        ];
+    }
+
+    if (tool === "noise_overlay") {
+        if (!d.charged)
+            return [
+                h("p", {}, "This report isn't trusted, so there's no total to show.")
+            ];
+
+        const words = {
+            clear: "well clear of the cap.",
+            margin: "inside the noise margin.",
+            over: "over the cap."
+        };
+
+        return [
+            noiseBar(d),
+            h("p", { class: "mono" }, `${fmt(d.total_energy)} kJ against a ${d.energy_limit} kJ cap (margin starts at ${d.margin_limit}): ${words[d.zone]}`)
+        ];
+    }
+
+    if (tool === "hint")
+        return [
+            h("p", {}, d.text)
+        ]
 }
 
 /* Creates record cards
@@ -364,7 +514,7 @@ function recordCard(rec) {
     const fb = h("div", {class: "fb"});
 
     // reason dropdown
-    const selected = h(
+    const reason = h(
         "select",
         {disabled: solved},
         h("option", {value: ""}, "Choose a reason..."),
@@ -428,22 +578,23 @@ function recordCard(rec) {
             tool -> which backend tool to request (evidence, totals, profile)
             label -> text to display on the button
      */
-    const toolBtn = (tool, label) => h("button", {
-        onclick: async (ev) => {
+    const toolBtn = (tool) => h("button", {
+        title: tool.shows,
+        onclick: async () => {
             // check if tool is already open
-            const panel = out.querySelector(
+            const open = out.querySelector(
                 "[data-tool='" + tool + "']"
             );
             // close it if already open
-            if (panel) {
-                panel.remove();
+            if (open) {
+                open.remove();
                 return;
             }
 
             try {
                 // request verification information
                 const d = await api(
-                    `/api/level/${currentLevel}/record/${rid}/${tool}`
+                    `/api/level/${currentLevel}/record/${rid}/${tool.id}`
                 );
 
                 // create new container for tool's output
@@ -452,10 +603,18 @@ function recordCard(rec) {
                         "div",
                         {
                             class: "tool-out",
-                            "data-tool": tool
+                            "data-tool": tool.id
                         },
-                        h("b", {}, label),
-                        renderTool(tool, d)
+                        h("b", {}, tool.name),
+                        renderTool(tool.id, d),
+                        tool.can_tell_you === "n/a"
+                            ? null
+                            : h("p", { class: "caption" },
+                                h("b", {}, "Shows:"), tool.shows),
+                        tool.cannot_tell_you === "n/a"
+                            ? null
+                            : h("p", { class: "caption" },
+                                h("b", {}, "Can't tell you:"), tool.cannot_tell_you),
                     )
                 );
             } catch (e) {
@@ -463,7 +622,7 @@ function recordCard(rec) {
                 fb.textContent = e.message;
             }
         }
-    }, label);
+    }, tool.name);
 
     // submitting a decision
     submit.addEventListener("click", async () => {
@@ -502,8 +661,10 @@ function recordCard(rec) {
                 // players answer
                 const saved = {
                     verdict: choice.value,
-                    reason: selected.value,
+                    reason: choice.value === "block" ? reason.value : null,
                     notes: notes.value,
+                    message: r.message,
+                    stamp: r.stamp
                 }
 
                 // new record card with player's answer
@@ -526,6 +687,14 @@ function recordCard(rec) {
             fb.textContent = e.message;
         }
     });
+
+    if (solved) {
+        reason.hidden = rec.saved.verdict !== "block";
+        reason.replaceChildren(
+            h("option", {}, config.reasons[rec.saved.reason] || "")
+        );
+        notes.value = rec.saved.notes || "";
+    }
 
     // put together the record card
     add(
@@ -566,13 +735,15 @@ function recordCard(rec) {
         ),
 
         // verification tool buttons
-        solved ? null : h("div", { class: "tools" },
-                toolBtn("evidence", "Verify Evidence"),
-                toolBtn("totals", "Owner totals"),
-                toolBtn("profile", "Type profile")
-        ),
+        solved
+            ? null
+            : h("div", { class: "tools" }, meta.tools.map(toolBtn)),
         // tool output area
         out,
+
+        solved ? h("div", { class: "stamp-row" },
+                h("span", { class: "stamp " + rec.saved.verdict }, rec.saved.stamp),
+                h("span", { class: "why" }, rec.saved.message)) : null,
 
         // decision controls
         h("div", { class: "decide" },
