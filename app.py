@@ -15,9 +15,9 @@ import json
 import os
 import secrets
 import threading
-from idlelib import outwin
+import re
 from pathlib import Path
-from typing import Any
+
 
 from flask import Flask, jsonify, request, session, render_template
 
@@ -33,6 +33,7 @@ GAME = load("game_data.json")
 KEYS = load("answer_keys.json")
 FEEDBACK = load("content/feedback.json")
 RULEBOOK = load("content/rulebook.json")
+ONBOARDING = load("content/onboarding.json")
 SHIFTS = load("content/shifts.json")["shifts"]
 TOOLS = load("content/tools.json")["tools"]
 TOOL_INFO = {t["id"]: t for t in TOOLS}
@@ -50,6 +51,9 @@ RATIO_MARGIN = 0.1
 # can change based on instructor preferences
 REQUIRE_EXPLANATION = False
 REVEAL_CORRECT_REASON = True
+REQUIRE_QUESTIONS = False
+MIN_SHORT_ANSWER = 10
+ONBOARDING_SKIP = {"shift"}
 
 # order used when on record has several valid reasons
 REASON_ORDER = ["endorsement", "integrity", "freshness", "flop_cap", "energy_cap", "profile_mismatch", "noise_margin"]
@@ -74,7 +78,7 @@ class SafeDict(dict):
 def fmt(template, values):
     return template.format_map(SafeDict(values))
 
-SUPERSCRIPT = str.maketrans("0123456789-", "\u2070\u00b9\u00b2\u0b03\u2074\u2075\u2076\u2077\u2078\u2079\u207b")
+SUPERSCRIPT = str.maketrans("0123456789-", "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207b")
 
 """2.12e12 -> '2.12 x 10^12 (with actual multiplication sign and superscript)"""
 def sci(n):
@@ -85,6 +89,10 @@ def sci(n):
 
 def ratio_text(ratio):
     return "n/a" if ratio is None else f"{ratio / 1e9:.0f} \u00d7 10\u2079"
+
+def strip_clock(text):
+    """The briefings mention a shift timer; there is no timer yet, so drop that sentence."""
+    return re.sub(r"\s*[^.]*\{shift_time\}[^.]*\.", "", text)
 
 """
 Checks whether a record's measured performance matches its declared workload type
@@ -110,7 +118,6 @@ def profile_of(record) -> dict:
         return {
             "declared_type": record["declared_type"],
             "flops_per_kj": None,
-            "band": None,
             "inside": None
         }
 
@@ -124,9 +131,6 @@ def profile_of(record) -> dict:
     return {
         "declared_type": record["declared_type"],
         "flops_per_kj": ratio,
-        "band": [low, high],
-        "tolerance": RATIO_MARGIN,
-        "band_with_tolerance": wide,
         "inside": wide[0] <= ratio <= wide[1]
     }
 
@@ -189,7 +193,8 @@ def analyze_all() :
 
                 # update cumulative totals for owner
                 t["jobs"] += 1
-                t["flops"] += measured["flops"]
+                if record["declared_type"] != "inference":
+                    t["flops"] += measured["flops"]
                 t["energy_kj"] += measured["energy_kj"]
                 snapshot = dict(t)
 
@@ -241,6 +246,21 @@ RECORDS = {
     for level, records in LEVELS.items()
 }
 
+QUESTIONS = {
+    q["id"]: (lv, q) for lv in LEVEL_IDS if lv in SHIFTS for q in SHIFTS[lv].get("questions", [])
+}
+
+"""
+Validate the questions
+"""
+def check_questions():
+    for qid, (lv, q) in QUESTIONS.items():
+        if q["type"] == "mc" and q["answer"] not in q["options"]:
+            raise SystemExit(f"{qid}: answer is not one of its options")
+        if q["type"] == "short" and not (q.get("model_answer") and q.get("key_points")):
+            raise SystemExit(f"{qid}: a short question needs model_answer and key_points")
+        if q["type"] not in ("mc", "short"):
+            raise SystemExit(f"{qid}: unknown question type")
 
 """
 Checks whether the security analysis agrees with the answer key
@@ -273,6 +293,7 @@ def self_check():
     n = sum(len(record) for record in LEVELS.values())
     print(f"Self-check ok: derived verdicts match answer_keys.json for all {n} records")
 
+check_questions()
 self_check()
 
 # prevent multiple threads from modifying same data
@@ -284,11 +305,15 @@ MAX_SESSIONS = 5000
 """
 Creates a fresh progress dictionary for a new player
 """
-def new_progress():
+def new_progress(onboarded=False):
     return {
+        "onboarded": onboarded,
         "levels": {
             level: {"solved": {}, "attempts": []}
             for level in LEVEL_IDS
+        },
+        "questions": {
+            lv: {} for lv in LEVEL_IDS
         }
     }
 
@@ -327,6 +352,21 @@ def level_complete(p, level):
     return len(p["levels"][level]["solved"]) == len(LEVELS[level])
 
 """
+Checks the total number of questions for a particular level
+
+Params:
+    level -> the level to check
+"""
+def questions_total(level):
+    return len(SHIFTS[level].get("questions", []))
+
+"""
+If the level is cleared, and if REQUIRE_QUESTIONS, the levels questions are answered
+"""
+def level_done(p, level):
+    return level_complete(p, level) and (not REQUIRE_QUESTIONS or len(p["questions"][level]) == questions_total(level))
+
+"""
 Checks whether the player has solved every record in every level
 
 Params:
@@ -336,7 +376,7 @@ Returns:
     bool -> True if every record solved, false if not
 """
 def all_complete(p):
-    return all(level_complete(p, level) for level in LEVEL_IDS)
+    return all(level_done(p, level) for level in LEVEL_IDS)
 
 """
 Determines if a player is allowed to unlock a particular level
@@ -350,7 +390,7 @@ Returns:
 """
 def unlocked(p, level):
     i = LEVEL_IDS.index(level)
-    return i == 0 or level_complete(p, LEVEL_IDS[i - 1])
+    return i == 0 or level_done(p, LEVEL_IDS[i - 1])
 
 """
 Creates a summary of the player's progress
@@ -362,7 +402,10 @@ def progress_summary(p):
             "total": len(LEVELS[level]),
             "solved": len(p["levels"][level]["solved"]),
             "unlocked": unlocked(p, level),
-            "complete": level_complete(p, level)
+            "complete": level_complete(p, level),
+            "done": level_done(p, level),
+            "questions_total": questions_total(level),
+            "questions_answered": len(p["questions"][level]),
         } for level in LEVEL_IDS
     ]
 
@@ -411,10 +454,13 @@ Params:
 def level_metadata(level):
     s = SHIFTS[level]
 
-    briefing = {
-        "flop_limit": sci(FLOP_LIMIT),
-        "energy_limit_kj": f"{ENERGY_LIMIT}"
-    }
+    briefing = fmt(
+        strip_clock(s["briefing"]),
+        {
+            "flop_limit": sci(FLOP_LIMIT),
+            "energy_limit": f"{ENERGY_LIMIT}"
+        }
+    )
 
     tools = [{
         "id": t,
@@ -461,8 +507,10 @@ Returns the current player's progress
 """
 @app.get("/api/me")
 def api_me():
+    p = current_progress()
     return jsonify(
-        progress=progress_summary(current_progress())
+        progress=progress_summary(p),
+        onboarded=p["onboarded"],
     )
 
 """
@@ -473,9 +521,38 @@ def api_reset():
     with LOCK:
         sid = session.get("sid")
         if sid:
-            SESSIONS[sid] = new_progress()
+            SESSIONS[sid] = new_progress(
+                onboarded=SESSIONS[sid]["onboarded"] if sid in SESSIONS else False,
+            )
 
     return jsonify(ok=True)
+
+"""
+Retrieves the onboarding screens
+"""
+@app.get("/api/onboarding")
+def api_onboarding():
+    values = {
+        "flop_limit": sci(FLOP_LIMIT),
+        "energy_limit": f"{ENERGY_LIMIT}",
+    }
+    screens = []
+
+    for screen in ONBOARDING["screens"]:
+        if screen["id"] in ONBOARDING_SKIP:
+            continue
+        screen = json.loads(json.dumps(screen))
+        if "body" in screen:
+            screen["body"] = fmt(screen["body"], values)
+        screens.append(screen)
+
+    return jsonify(screens=screens)
+
+@app.post("/api/onboarding/done")
+def api_onboarding_done():
+    current_progress()["onboarded"] = True
+    return jsonify(ok=True)
+
 
 """
 Retrieves rule and glossary terms up to highest unlocked level
@@ -503,6 +580,18 @@ def api_rulebook():
         rules=rules,
         glossary=glossary,
     )
+
+def question_view(q, saved):
+    item = {"id": q["id"], "type": q["type"], "points": q["points"], "refs": q["refs"], "prompt": q["prompt"]}
+    if q["type"] == "mc":
+        item["options"] = q["options"]
+        if saved:
+            item["result"] = {"choice": saved["choice"], "correct": saved["correct"], "answer": q["answer"],
+                              "explanation": q["explanation"]}
+    elif saved:
+        item["result"] = {"text": saved["text"], "model_answer": q["model_answer"], "key_points": q["key_points"],
+                          "ticked": saved["ticked"]}
+    return item
 
 """
 Retrieves the player's final results
@@ -533,21 +622,35 @@ def api_results():
                 )
             })
 
+        questions = [question_view(q, p["questions"][level].get(q["id"]))
+                     for q in SHIFTS[level].get("questions", [])]
+
         levels.append({
             "level": level,
             "title": SHIFTS[level]["title"],
             "records": rows,
+            "questions": questions,
             "first_try": sum(
                 1 for r in rows if r["attempts"] == 1
             ),
             "attempts": sum(r["attempts"] for r in rows)
         })
 
+    every = [q for lv in levels for q in lv["questions"]]
+    mc = [q for q in every if q["type"] == "mc"]
+    short = [q for q in every if q["type"] == "short" and "result" in q]
+
     return jsonify(
         levels=levels,
         total=sum(len(x["records"]) for x in levels),
         first_try=sum(x["first_try"] for x in levels),
-        attempts=sum(x["attempts"] for x in levels)
+        attempts=sum(x["attempts"] for x in levels),
+        mc_total=len(mc),
+        mc_correct=sum(1 for q in mc if q.get("result", {}).get("correct")),
+        short_total=sum(1 for q in every if q["type"] == "short"),
+        short_answered=len(short),
+        points_ticked=sum(len(q["result"]["ticked"]) for q in short),
+        points_possible=sum(len(q["result"]["key_points"]) for q in short)
     )
 
 """
@@ -584,7 +687,7 @@ def api_level(lv):
     )
 
 def owner_key(record):
-    chip = record["measured"]["chip"]
+    chip = record["measured"]["chip_id"]
     entry = REGISTRY.get(chip)
     return entry["owner"] if entry else chip
 
@@ -617,9 +720,9 @@ def api_tool(lv, rid, tool):
         return err
     a = ANALYSIS[lv].get(rid)
     if a is None:
-        return fail("Unknown record {rid!r} not in level {lv}.", 404)
+        return fail(f"Unknown record {rid!r} not in level {lv}.", 404)
     if  tool not in TOOL_INFO or tool not in SHIFTS[lv]["tools_unlocked"]:
-        return fail("That tool isn't available at this level.", 404)
+        return fail("That tool isn't available at this level.", 403)
     record = RECORDS[lv][rid]
     m = record["measured"]
 
@@ -651,7 +754,7 @@ def api_tool(lv, rid, tool):
             charged=True,
             owner=a["owner"],
             flop_limit=FLOP_LIMIT,
-            energy_limit_kj=ENERGY_LIMIT,
+            energy_limit=ENERGY_LIMIT,
             jobs=a["totals"]["jobs"],
             flops=a["totals"]["flops"],
             energy_kj=round(a["totals"]["energy_kj"], 4),
@@ -813,6 +916,59 @@ def api_answer(lv):
             level_complete=level_complete(p, lv),
             progress=progress_summary(p)
         )
+
+"""
+Multiple choice: {"choice": "b"}. Short answer: {"text": "..."}, then optionally {"ticked": [0, 2]}
+"""
+@app.post("/api/level/<lv>/question/<qid>")
+def api_question(lv, qid):
+    body = request.get_json(silent=True) or {}
+    with LOCK:
+        p, err = gate(lv)
+        if err:
+            return err
+        if not level_complete(p, lv):
+            return fail("Clear every record first.", 403)
+        entry = QUESTIONS.get(qid)
+        if entry is None or entry[0] != lv:
+            return fail(f"Unknown question {qid!r} in level {lv}.", 404)
+        q, answers = entry[1], p["questions"][lv]
+        saved = answers.get(qid)
+
+        if q["type"] == "mc":
+            if saved is None:                                  # one attempt, then it's locked
+                choice = body.get("choice")
+                if choice not in q["options"]:
+                    return fail("Choose one of the options.")
+                saved = answers[qid] = {"choice": choice, "correct": choice == q["answer"]}
+        else:
+            if saved is None:
+                text = str(body.get("text", "")).strip()[:3000]
+                if len(text) < MIN_SHORT_ANSWER:
+                    return fail("Write a sentence or two first, then check it against the model answer.")
+                saved = answers[qid] = {"text": text, "ticked": []}
+            elif "ticked" in body:                             # the self-check boxes stay editable
+                n = len(q["key_points"])
+                saved["ticked"] = sorted({i for i in body["ticked"] if isinstance(i, int) and 0 <= i < n})
+
+        return jsonify(question=question_view(q, saved), progress=progress_summary(p))
+
+@app.get("/api/level/<lv>/questions")
+def api_questions(lv):
+    p, err = gate(lv)
+    if err:
+        return err
+    if not level_complete(p, lv):
+        return fail("Clear every record first.", 403)
+
+    saved = p["questions"][lv]
+
+    return jsonify(
+        questions=[
+            question_view(q, saved.get(q["id"]))
+            for q in SHIFTS[lv].get("questions", [])
+        ]
+    )
 
 if __name__ == "__main__":
     app.run(

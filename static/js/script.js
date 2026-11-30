@@ -34,7 +34,7 @@ function h(tag, props = {}, ...kids) {
         kids -> elements to add to parent
  */
 function add(parent, ...kids) {
-    for (const kid of kids.flat())
+    for (const kid of kids.flat(Infinity))
         if (kid != null && kid !== false) parent.append(kid);
     return parent;
 }
@@ -69,6 +69,12 @@ async function api(path, opts={}) {
     return data
 }
 
+const post = (path, body = {}) =>
+    api(path, {
+        method: "POST",
+        body: JSON.stringify(body)
+    });
+
 // format numbers before displaying
 const fmt = (n) =>
     Number(n).toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -76,7 +82,7 @@ const SUPERSCRIPT = {
     "0": "\u2070",
     "1": "\u00b9",
     "2": "\u00b2",
-    "3": "\u0b03",
+    "3": "\u00b3",
     "4": "\u2074",
     "5": "\u2075",
     "6": "\u2076",
@@ -107,21 +113,29 @@ async function boot(){
     const me = await api("/api/me");
     progress = me.progress;
 
+    // user has not player yet
+    if (!me.onboarded)
+        return showOnboarding(startGame, "Start Level 1");
+    startGame();
+}
+
+function startGame() {
+    $("#app").hidden = false;
     // player finished game
-    if (progress.every((p) => p.complete))
+    if (progress.every((p) => p.done))
         return showResults();
 
     // find which level to load
     const first = progress.find(
-        (p) => p.unlocked && !p.complete
+        (p) => p.unlocked && !p.done
     ) || progress[progress.length - 1];
-    loadLevel(first.level)
+    loadLevel(first.level);
 }
 
 // Dynamically creates navigation buttons for the levels
 function renderTabs() {
     // check if game is complete
-    const done = progress.every((p) => p.complete);
+    const done = progress.every((p) => p.done);
 
     const buttons = progress.map((p) => {
         // create button label
@@ -167,20 +181,33 @@ function renderBar() {
         const next = progress.find(
             (x) => Number(x.level) === Number(p.level) + 1
         );
+        // questions left
+        const pending = p.questions_total - p.questions_answered;
+        const bits = [h("b", {}, `Level ${p.level} cleared. `)]
 
-        // creates completion message and appropriate button
-        banner.replaceChildren(
-            h("b", {}, `Level ${p.level} cleared. `),
-            next ? "The next level is unlocked. ": "You have finished every level. ",
-            next ? h("button", {
-                class: "primary",
-                onclick: () => loadLevel(next.level)
-                }, `Go to Level ${next.level}`)
-                : h("button", {
+        if (pending > 0)
+            bits.push(next && !next.unlocked
+                ? `Answer the debrief question${pending === 1 ? "" : "s"} below to unlock level ${next.level}. `
+                : `The debrief question${pending === 1 ? " is" : "s are"} below. `
+            );
+        if (next && next.unlocked)
+            bits.push("The next level is unlocked. ",
+                h("button", {
                     class: "primary",
-                onclick: showResults
+                    onclick: () => loadLevel(next.level)
+                }, `Go to Level ${next.level}`)
+            );
+        if (!next && p.done)
+            bits.push("You have finished every level. ",
+                h("button", {
+                    class: "primary",
+                    onclick: showResults
                 }, "View results")
-        );
+            );
+        if (!next && !p.done)
+            bits.push("Answer the questions below to see your results.")
+        // creates completion message and appropriate button
+        banner.replaceChildren(...bits);
         banner.hidden = false;
     } else banner.hidden = true;
 }
@@ -192,7 +219,7 @@ async function renderRulebook() {
     $('#rulebook').replaceChildren(
         h("h2", {}, "Rules"),
         h("ul", { class: "Rules" }, ruleBook.rules.map((r) =>
-            h("li", {}, r.text, Number(r.level) === Number(level)
+            h("li", {}, r.text, Number(r.level) === Number(currentLevel)
                 ? h("span", { class: "tag new" }, "new")
                 : null))),
         h("details", {},
@@ -210,6 +237,8 @@ async function loadLevel(lv) {
     $('#results').hidden = true;
     $('#briefing').hidden = false;
     $('#barWrap').hidden = false;
+    $('#questions').hidden = true;
+    $('#rulebookCard').hidden = false;
 
     // request records from flask
     const data = await api(`/api/level/${lv}`);
@@ -228,7 +257,247 @@ async function loadLevel(lv) {
     $('#records').replaceChildren(
         ...data.records.map(recordCard)
     );
+    await renderQuestions();
     window.scrollTo({ top: 0 });
+}
+
+// The record's three zones: what the chip sealed, the seal itself, and the lab's sticky notes
+function zonesView(s) {
+    return h("div", { class: "zones" }, s.zones.map((z) =>
+        h("div", { class: "zone-box " + z.id },
+        h("b", {}, z.label),
+        h("div", { class: "mono" }, z.fields.join(", ")),
+        z.note ? h("div", { class: "caption" }, z.note) : null))
+    );
+}
+
+// The "sealed or not?" exercise: tap a choice for each field, then the answer is shown. Not graded.
+function anatomyBlock(s) {
+    const fields = s.zones.flatMap((z) =>
+        z.fields).sort(() => Math.random() - 0.5);
+
+    const options = {
+        "sealed": "Sealed",
+        "the seal itself": "The seal itself",
+        "not sealed": "Not sealed"
+    };
+
+    const reveal = h("div", { hidden: true }, zonesView(s), s.closing
+        ? h("p", {}, s.closing)
+        : null
+    );
+    const answered = new Set();
+
+    const rows = fields.map((field) => {
+        const result = h("span", { class: "check-res" });
+        const buttons = Object.entries(options).map(([value, label]) =>
+            h("button", {
+                onclick: () => {
+                    if (answered.has(field)) return;
+                    answered.add(field);
+                    const right = s.check.answers[field];
+                    result.className = "check-res " + (value === right ? "ok" : "no");
+                    result.textContent = value === right ? "\u2713 Right" : `\u2717 It's: ${options[right] || right}`;
+                    buttons.forEach((b) => { b.disabled = true; });
+                    if (answered.size === fields.length) reveal.hidden = false;
+            }
+        }, label));
+        return h("div", { class: "check-row" },
+            h("span", { class: "mono" }, field), buttons, result
+        );
+    });
+
+    return h("div", {},
+        h("p", {}, h("b", {}, s.check.prompt)),
+        rows,
+        h("p", {},
+            h("button", { onclick: () => { reveal.hidden = false; } }, "Show me the answer")
+        ),
+        reveal
+    );
+}
+
+// The checks list. Checks that only matter at a later level are shown greyed out.
+function checksBlock(s) {
+    return h("div", {},
+        h("ul", { class: "rules" }, s.items.map((it) => {
+            const later = (it.unlock_level || 1) > 1;
+            return h("li", { class: later ? "locked" : "" },
+                h("b", {}, it.question),
+                " ",
+                it.why,
+                later
+                    ? h("span", { class: "tag" }, `Comes into play in Level ${it.unlock_level}`)
+                    : null
+            );
+        })),
+        s.closing ? h("p", {}, s.closing) : null);
+}
+
+/* Shows the intro screens one at a time
+    Params:
+        onFinish -> what to do after the last screen
+        finishLabel -> text for the last button
+ */
+async function showOnboarding(onFinish, finishLabel) {
+    const { screens } = await api("/api/onboarding");
+    const box = $("#onboarding");
+    let i = 0;
+
+    $("#app").hidden = true;
+    box.hidden = false;
+
+    const finish = async () => {
+        await post("/api/onboarding/done");
+        box.hidden = true;
+        onFinish();
+    };
+
+    const render = () => {
+        const s = screens[i], last = i === screens.length - 1;
+        box.replaceChildren(h("div", { class: "card" },
+            h("div", { class: "muted" }, `Intro ${i + 1} of ${screens.length}`),
+            h("h2", {}, s.title),
+            s.body ? h("p", {}, s.body) : null,
+            s.zones ? anatomyBlock(s) : null,
+            s.items ? checksBlock(s) : null,
+            h("div", { class: "decide" },
+                i > 0 ? h("button", { onclick: () => { i--; render(); } }, "Back") : null,
+                h("button", { class: "primary", onclick: last ? finish : () => { i++; render(); } },
+                    last ? finishLabel : "Next"))));
+        window.scrollTo({ top: 0 });
+    };
+    render();
+}
+
+$("#introBtn").addEventListener("click", () =>
+    showOnboarding(() => {
+        $("#app").hidden = false;
+        }, "Back to the game"
+    ));
+
+function refTags(q) {
+    return q.refs.map((id) => id.startsWith(`L${currentLevel}-`)
+        ? h("a", { class: "tag", href: `#rec-${id}` }, id)
+        : h("span", { class: "tag" }, id));
+}
+
+/* After answering, swap the card for the revealed version and refresh the banner counts */
+function replaceQuestion(card, res) {
+    progress = res.progress;
+    renderTabs();
+    renderBar();
+    card.replaceWith(questionCard(res.question));
+}
+
+function mcBody(q, card) {
+    const r = q.result;
+    const fb = h("div", { class: "fb" });
+    const rows = Object.entries(q.options).map(([key, text]) => h("label",
+        { class: "choice opt" + (r ? (key === r.answer ? " good" : key === r.choice ? " bad" : "") : "") },
+        h("input", { type: "radio", name: "q-" + q.id, value: key, disabled: !!r, checked: r && r.choice === key }),
+        `${key}) ${text}`));
+
+    if (r)
+        return [rows, h("div", { class: "q-expl" },
+            h("b", {}, r.correct ? "Correct. " : `Not quite. The answer is ${r.answer}. `), r.explanation)];
+
+    const submit = h("button", {
+        class: "primary",
+        onclick: async () => {
+            const choice = card.querySelector("input[type=radio]:checked");
+            if (!choice) { fb.className = "fb bad"; fb.textContent = "Choose an option."; return; }
+            try {
+                replaceQuestion(
+                    card,
+                    await post(`/api/level/${level}/question/${q.id}`, { choice: choice.value })
+                );
+            } catch (e) {
+                fb.className = "fb bad";
+                fb.textContent = e.message;
+            }
+        }
+    }, "Submit answer");
+    return [rows, h("div", { class: "decide" }, submit), fb];
+}
+
+function shortBody(q, card) {
+    const r = q.result;
+    const box = h("textarea", { rows: "3", disabled: !!r, placeholder: "Write your answer in a sentence or two" });
+    const fb = h("div", { class: "fb" });
+
+    if (!r) {
+        const check = h("button", {
+            class: "primary",
+            onclick: async () => {
+                try {
+                    replaceQuestion(
+                        card,
+                        await post(`/api/level/${level}/question/${q.id}`, { text: box.value }));
+                } catch (e) {
+                    fb.className = "fb bad";
+                    fb.textContent = e.message;
+                }
+            }
+        }, "Check against the model answer");
+        return [box, h("div", { class: "decide" }, check), fb];
+    }
+
+    box.value = r.text;
+    const count = h("p", { class: "fb good" });
+    const boxes = r.key_points.map((point, i) => h("label", { class: "keypoint" },
+        h("input", {
+            type: "checkbox", checked: r.ticked.includes(i),
+            onchange: async () => {
+                const ticked = boxes.map((b, j) =>
+                    b.querySelector("input").checked ? j : -1).filter((j) => j >= 0);
+                try {
+                    await post(`/api/level/${level}/question/${q.id}`, { ticked });
+                    updateCount(ticked.length);
+                } catch (e) {
+                    count.className = "fb bad";
+                    count.textContent = e.message;
+                }
+            }
+        }),
+        point));
+    const updateCount = (n) => {
+        count.className = "fb good";
+        count.textContent = `You covered ${n} of ${r.key_points.length} key points.`;
+    };
+    updateCount(r.ticked.length);
+
+    return [box,
+        h("div", { class: "q-expl" }, h("b", {}, "Model answer: "), r.model_answer),
+        h("p", { class: "muted" }, "Tick the key points your own answer covered:"),
+        boxes, count];
+}
+
+function questionCard(q) {
+    const card = h("div", { class: "qcard", id: "q-" + q.id });
+    add(card,
+        h("b", {}, q.prompt),
+        h("div", { class: "q-meta" },
+            h("span", { class: "tag" }, q.type === "mc" ? "Multiple choice" : "Short answer"),
+            h("span", { class: "tag" }, `${q.points} point${q.points === 1 ? "" : "s"}`),
+            refTags(q)),
+        q.type === "mc" ? mcBody(q, card) : shortBody(q, card));
+    return card;
+}
+
+// Shows the level's debrief questions once every record in the level is cleared
+async function renderQuestions() {
+    const box = $("#questions");
+    const p = progress.find((x) => x.level === currentLevel);
+    if (!p || !p.complete || !p.questions_total) { box.hidden = true; return; }
+
+    const data = await api(`/api/level/${level}/questions`);
+    box.replaceChildren(
+        h("h2", {}, "Debrief questions"),
+        h("p", { class: "muted" }, "Multiple choice is one attempt. For short answers, write your own answer first, " +
+                                   "then compare it with the model answer."),
+        ...data.questions.map(questionCard));
+    box.hidden = false;
 }
 
 // Resets the game
@@ -240,6 +509,37 @@ async function startOver() {
     location.reload();
 }
 
+// A question as it appears on the results page
+function resultQuestion(q) {
+    const r = q.result;
+    const head = h("p", {}, h("b", {}, q.prompt));
+    if (!r) return h("div", { class: "qcard" }, head, h("p", { class: "muted" }, "Not answered."));
+
+    if (q.type === "mc")
+        return h("div", { class: "qcard" }, head,
+            h("p", {}, `Your answer: ${r.choice}) ${q.options[r.choice]} `,
+                h("span", { class: r.correct ? "ok" : "no" }, r.correct
+                    ? "Correct"
+                    : `Incorrect (the answer is ${r.answer})`
+                )
+            ),
+            h("p", { class: "caption" }, r.explanation));
+
+    return h("div", { class: "qcard" }, head,
+        h("p", {},
+            h("b", {}, "Your answer: "),
+            r.text
+        ),
+        h("p", {},
+            h("b", {}, "Model answer: "),
+            r.model_answer
+        ),
+        h("p", { class: "caption" },
+            `You covered ${r.ticked.length} of ${r.key_points.length} key points.`
+        )
+    );
+}
+
 // Displays final results
 async function showResults() {
     // request results from flask
@@ -247,7 +547,7 @@ async function showResults() {
     currentLevel = "results";
     renderTabs();
 
-    for (const id of ['#briefing', '#barWrap', '#banner', '#rulebookCard'])
+    for (const id of ['#briefing', '#barWrap', '#banner', '#rulebookCard', `#questions`])
         $(id).hidden = true;
     $('#records').replaceChildren();
 
@@ -260,6 +560,9 @@ async function showResults() {
             h("h2", {}, "Game complete"),
             h("p", {}, `You cleared all ${r.total} records. ${r.first_try} were right on the first try, 
             and you made ${r.attempts} submissions in total.`),
+            h("p", {}, `Debrief: ${r.mc_correct} of ${r.mc_total} multiple-choice questions correct. ` +
+                        `${r.short_answered} of ${r.short_total} short answers written, with ` +
+                        `${r.points_ticked} of ${r.points_possible} key points self-checked.`),
             h("button", {
                 class: "primary",
                 onclick: startOver
@@ -284,7 +587,9 @@ async function showResults() {
                             h("td", {}, x.notes || "-"))
                         )
                     )
-                ))
+                )),
+                L.questions.length ? h("h2", {}, "Debrief questions") : null,
+                L.questions.map(resultQuestion)
             )
         )
     );
@@ -403,8 +708,8 @@ function renderTool(tool, d) {
             d.valid === null // check if signature valid
                 ? h("p", { class: "muted" }, "No registered key to check against.")
                 : line(
-                    d.signature_valid,
-                    d.signature_valid
+                    d.valid,
+                    d.valid
                         ? "The seal matches the registered key."
                         : "The seal does not match the registered key."
                 )
@@ -431,14 +736,14 @@ function renderTool(tool, d) {
             h("p", {}, `Owner ${d.owner}: ${d.jobs} accepted job${d.jobs === 1 ? "" : "s"} so far, including this one.`),
             meter("FLOPS (training)", d.flops, d.flop_limit, `${sciText(d.flops)} of ${sciText(d.flop_limit)}`),
             d.show_energy
-                ? meter("Energy", d.energy_kj, d.energy_limit_kj, `${fmt(d.energy_kj)} of ${d.energy_limit_kj}  kJ`)
+                ? meter("Energy", d.energy_kj, d.energy_limit, `${fmt(d.energy_kj)} of ${d.energy_limit}  kJ`)
                 : null,
         ];
     }
 
     if (tool === "profile_gauge") {
         // check valid ratio
-        if (d.flops_per_kj == null)
+        if (d.ratio == null)
             return[
                 h("p", {}, `No reference band for declared type "${d.declared_type}".`)
             ];
@@ -448,8 +753,8 @@ function renderTool(tool, d) {
             gauge(d),
             h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance.`),
             line(d.inside_declared, d.inside_declared
-                ? `The claim "${d.declared_type} fits.`
-                : `The claim "${d.declared_type} doesn't fit.` )
+                ? `The claim "${d.declared_type}" fits.`
+                : `The claim "${d.declared_type}" doesn't fit.` )
         ];
 
     }
@@ -516,10 +821,10 @@ function recordCard(rec) {
     // reason dropdown
     const reason = h(
         "select",
-        {disabled: solved},
-        h("option", {value: ""}, "Choose a reason..."),
-        config.reasons.map((r) =>
-            h("option", {value: r.code}, r.label)
+        { disabled: solved, hidden: true },
+        h("option", { value: "" }, "Choose a reason..."),
+        meta.reasons.map((r) =>
+            h("option", { value: r.code }, r.label)
         )
     );
 
@@ -536,12 +841,15 @@ function recordCard(rec) {
     const radio = (v) =>
         h(
             "label",
-            {class: "choice"},
+            { class: "choice" },
             h("input", {
                 type: "radio",
                 name: "d-" + rid,
                 value: v,
-                disabled: solved
+                disabled: solved,
+                onchange: () => {
+                    reason.hidden = v !== "block";
+                }
             }),
             v === "allow" ? "Allow" : "Block"
         );
@@ -565,11 +873,10 @@ function recordCard(rec) {
 
     // record already solved
     if (solved) {
-        const lbl = (
-            config.reasons.find((r) => r.code === rec.saved.reason) || {}
-        ).label || rec.saved.reason;
-
-        selected.replaceChildren(h("option", {}, lbl));
+        reason.hidden = rec.saved.verdict !== "block";
+        reason.replaceChildren(
+            h("option", {}, config.reasons[rec.saved.reason] || "")
+        );
         notes.value = rec.saved.notes || "";
     }
 
@@ -583,7 +890,7 @@ function recordCard(rec) {
         onclick: async () => {
             // check if tool is already open
             const open = out.querySelector(
-                "[data-tool='" + tool + "']"
+                `[data-tool=${tool.id}]`
             );
             // close it if already open
             if (open) {
@@ -607,14 +914,14 @@ function recordCard(rec) {
                         },
                         h("b", {}, tool.name),
                         renderTool(tool.id, d),
-                        tool.can_tell_you === "n/a"
-                            ? null
-                            : h("p", { class: "caption" },
-                                h("b", {}, "Shows:"), tool.shows),
                         tool.cannot_tell_you === "n/a"
                             ? null
                             : h("p", { class: "caption" },
-                                h("b", {}, "Can't tell you:"), tool.cannot_tell_you),
+                                h("b", {}, "Shows: "), tool.shows),
+                        tool.cannot_tell_you === "n/a"
+                            ? null
+                            : h("p", { class: "caption" },
+                                h("b", {}, "Can't tell you: "), tool.cannot_tell_you),
                     )
                 );
             } catch (e) {
@@ -631,24 +938,21 @@ function recordCard(rec) {
             "input[type=radio]:checked"
         );
         // validate selections
-        if (!choice || !selected.value) {
+        if (!choice || (choice.value === "block" && !reason.value)) {
             fb.className = "fb bad";
             fb.textContent = "Choose Allow or Block, and a reason.";
             return;
         }
         try {
             // send answers to flask to determine if correct
-            const r = await api(
+            const r = await post(
                 `/api/level/${currentLevel}/answer`,
                 {
-                    method: "POST",
-                    body: JSON.stringify({
                         record_id: rid,
                         verdict: choice.value,
-                        reason: selected.value,
+                        reason: reason.value,
                         notes: notes.value
-                    })
-                }
+                    }
             );
 
             // update player's progress, navigation, progress bar
@@ -675,8 +979,12 @@ function recordCard(rec) {
                     })
                 );
 
+                // level is cleared, show debrief questions
+                if (r.level_complete)
+                    await renderQuestions();
+
                 // check if all levels are complete
-                if (progress.every((p) => p.complete))
+                if (progress.every((p) => p.done && p.questions_answered === p.questions_total))
                     setTimeout(showResults, 800);
             } else {
                 fb.className = "fb bad";
@@ -749,7 +1057,7 @@ function recordCard(rec) {
         h("div", { class: "decide" },
             radio("allow"),
             radio("block"),
-            selected,
+            reason,
             solved ? null : submit
         ),
 
