@@ -52,7 +52,7 @@ RATIO_MARGIN = 0.1
 REQUIRE_EXPLANATION = False
 REVEAL_CORRECT_REASON = False
 REQUIRE_QUESTIONS = True
-MIN_SHORT_ANSWER = 10
+MIN_SHORT_ANSWER = 1
 ONBOARDING_SKIP = {"shift"}
 
 # order used when on record has several valid reasons
@@ -881,7 +881,7 @@ def api_answer(lv):
             return fail("Choose a reason for blocking.")
         if verdict == "allow":
             reason = None
-        if REQUIRE_EXPLANATION and len(notes) < 10:
+        if REQUIRE_EXPLANATION and len(notes) < 1:
             return fail("Please add a short explanation of your reasoning.")
 
         L = p["levels"][lv]
