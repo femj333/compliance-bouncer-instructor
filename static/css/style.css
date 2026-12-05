@@ -122,6 +122,7 @@ input[type=text], select, textarea {
 textarea {
     width: 100%;
     resize: vertical;
+    margin-top: 6px;
 }
 
 nav {

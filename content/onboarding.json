@@ -2,13 +2,13 @@
   "screens": [
     {
       "id": "job",
-      "title": "Your job",
-      "body": "You're the compliance officer at a data center. Each lab may use {flop_limit} training FLOPs and {energy_limit} kJ per period, and some will cheat. Every chip seals a report of each job. Stamp each report Allow or Block."
+      "title": "Welcome to The Compliance Bouncer!",
+      "body": "In this game, you act as the compliance officer at a data center. Your job is to examine records submitted by a lab that uses AI chips to run either training or inference workloads. Some records are honest, and should be allowed, while others have been manipulated by the lab to try and pass as valid workloads. Each lab may use {flop_limit} training FLOPs and {energy_limit} kJ per period. Each chip generates a sealed report documenting the work it performs. Review each report and stamp it either 'Allow' or 'Block'."
     },
     {
       "id": "anatomy",
       "title": "Anatomy of a record",
-      "body": "Every report has two parts.",
+      "body": "Every report has three parts: the sealed information, the seal itself, and the lab's own notes. The sealed information contains details about the job the chip actually performed. The seal is a digital signature created using a secret key stored inside the chip. It lets you check whether the sealed information has been changed. Finally, the lab can add its own details, which are not protected by the seal, so the lab can change them without breaking it.",
       "zones": [
         {
           "id": "sealed",
@@ -38,9 +38,9 @@
           ]
         }
       ],
-      "closing": "Sticky notes can be swapped freely. Change anything sealed and the seal breaks.",
+      "closing": "The lab can change or replace its own notes without breaking the seal. However, changing anything sealed means that the signature will no longer match, and the report will fail verification.",
       "check": {
-        "prompt": "Sealed or not? Tap each field.",
+        "prompt": "Try for yourself: do you think each of these fields from the reports are sealed, the seal itself, or not sealed? Tap each field to lock in your answer, or click 'Show me the answer' at the bottom if you're stuck.",
         "graded": false,
         "answers": {
           "chip_id": "sealed",
@@ -56,7 +56,7 @@
     },
     {
       "id": "three_checks",
-      "title": "Three checks before you trust a report",
+      "title": "There are three checks you should make before you trust a report",
       "items": [
         {
           "check": "endorsement",
@@ -71,11 +71,11 @@
         {
           "check": "freshness",
           "question": "Is the counter higher than last time?",
-          "why": "If not, it's an old report.",
+          "why": "The counter increases every time the chip completes a job, so comparing it with that lab's previous report helps you detect replayed or outdated reports.",
           "unlock_level": 2
         }
       ],
-      "closing": "Pass all three, then charge the owner and check the limits."
+      "closing": "Pass these three first to make sure you can trust the report, then check the sealed fields and the lab's notes to determine if it should be allowed or blocked."
     },
     {
       "id": "shift",

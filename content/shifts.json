@@ -12,6 +12,7 @@
         "registry",
         "signature",
         "owner_tally",
+        "case_file",
         "stamp",
         "hint"
       ],
@@ -125,6 +126,7 @@
         "registry",
         "signature",
         "owner_tally",
+        "case_file",
         "counter_ledger",
         "stamp",
         "hint"

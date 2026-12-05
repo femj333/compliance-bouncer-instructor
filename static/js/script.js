@@ -410,7 +410,7 @@ function mcBody(q, card) {
             try {
                 replaceQuestion(
                     card,
-                    await post(`/api/level/${level}/question/${q.id}`, { choice: choice.value })
+                    await post(`/api/level/${currentLevel}/question/${q.id}`, { choice: choice.value })
                 );
             } catch (e) {
                 fb.className = "fb bad";
@@ -433,7 +433,7 @@ function shortBody(q, card) {
                 try {
                     replaceQuestion(
                         card,
-                        await post(`/api/level/${level}/question/${q.id}`, { text: box.value }));
+                        await post(`/api/level/${currentLevel}/question/${q.id}`, { text: box.value }));
                 } catch (e) {
                     fb.className = "fb bad";
                     fb.textContent = e.message;
@@ -452,7 +452,7 @@ function shortBody(q, card) {
                 const ticked = boxes.map((b, j) =>
                     b.querySelector("input").checked ? j : -1).filter((j) => j >= 0);
                 try {
-                    await post(`/api/level/${level}/question/${q.id}`, { ticked });
+                    await post(`/api/level/${currentLevel}/question/${q.id}`, { ticked });
                     updateCount(ticked.length);
                 } catch (e) {
                     count.className = "fb bad";
@@ -491,7 +491,7 @@ async function renderQuestions() {
     const p = progress.find((x) => x.level === currentLevel);
     if (!p || !p.complete || !p.questions_total) { box.hidden = true; return; }
 
-    const data = await api(`/api/level/${level}/questions`);
+    const data = await api(`/api/level/${currentLevel}/questions`);
     box.replaceChildren(
         h("h2", {}, "Debrief questions"),
         h("p", { class: "muted" }, "Multiple choice is one attempt. For short answers, write your own answer first, " +
@@ -558,8 +558,7 @@ async function showResults() {
     $('#results').replaceChildren(
         h("div", { class: "card" },
             h("h2", {}, "Game complete"),
-            h("p", {}, `You cleared all ${r.total} records. ${r.first_try} were right on the first try, 
-            and you made ${r.attempts} submissions in total.`),
+            h("p", {}, `You scored ${r.first_try}/${r.total} in ${r.attempts} attempts.`),
             h("p", {}, `Debrief: ${r.mc_correct} of ${r.mc_total} multiple-choice questions correct. ` +
                         `${r.short_answered} of ${r.short_total} short answers written, with ` +
                         `${r.points_ticked} of ${r.points_possible} key points self-checked.`),
@@ -603,22 +602,6 @@ $('#resetBtn').addEventListener("click", () => {
     if (confirm("Start over? Your progress will be cleared."))
         startOver();
 });
-
-/* Creates a paragraph containing pass or fail indicator with a description
-    Params:
-        ok -> whether the check passed
-        text -> the description to display
- */
-function line(ok, text) {
-    return h(
-        "p",
-        {},
-        h("span", {
-            class : ok ? "ok" : "no"
-        }, ok ? "PASS " : "FAIL "),
-        text
-    );
-}
 
 /* A labeled bar showing how much of a cap is used */
 function meter(label, value, cap, text) {
@@ -699,30 +682,24 @@ function noiseBar(d) {
 function renderTool(tool, d) {
     if (tool === "registry")
         return [d.listed
-            ? line(true, `${d.chip_id} is in the registry (owner ${d.owner}).`)
-            : line(false, `${d.chip_id} is not in the registry.`)
+            ? h("p", {}, `${d.chip_id} is in the registry (owner ${d.owner})`)
+            : h("p", {}, `${d.chip_id} is not in the registry`)
         ];
 
     if (tool === "signature")
         return [
             d.valid === null // check if signature valid
                 ? h("p", { class: "muted" }, "No registered key to check against.")
-                : line(
-                    d.valid,
-                    d.valid
-                        ? "The seal matches the registered key."
-                        : "The seal does not match the registered key."
-                )
+                : d.valid
+                    ? h("p", {}, "The signature matches the registered key")
+                    : h("p", {}, "The signature does not match the registered key")
         ];
 
     if (tool === "counter_ledger")
         return [
             d.fresh === null // check if chip is fresh
                 ? h("p", { class: "muted" }, "Unknown chip: nothing to compare against.")
-                : line(
-                    d.fresh, `Counter ${d.counter} last accepted ${d.last_counter}.` +
-                    (d.fresh ? "Higher, so it's new." : "Not higher, so it's not new.")
-                )
+                : h("p", {}, `Chip's current counter: ${d.counter}; chip's last accepted counter: ${d.last_counter}`)
         ];
 
     if (tool === "owner_tally") {
@@ -748,13 +725,10 @@ function renderTool(tool, d) {
                 h("p", {}, `No reference band for declared type "${d.declared_type}".`)
             ];
 
-        const fits = d.fits.length ? d.fits.join(" and ") : "neither type";
+        const fits = d.fits.length ? d.fits.join(" and ") : "neither workload type";
         return [
             gauge(d),
-            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance.`),
-            line(d.inside_declared, d.inside_declared
-                ? `The claim "${d.declared_type}" fits.`
-                : `The claim "${d.declared_type}" doesn't fit.` )
+            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance)`),
         ];
 
     }
@@ -1050,8 +1024,7 @@ function recordCard(rec) {
         out,
 
         solved ? h("div", { class: "stamp-row" },
-                h("span", { class: "stamp " + rec.saved.verdict }, rec.saved.stamp),
-                h("span", { class: "why" }, rec.saved.message)) : null,
+                h("span", { class: "stamp " + rec.saved.verdict }, rec.saved.stamp)) : null,
 
         // decision controls
         h("div", { class: "decide" },
