@@ -410,7 +410,7 @@ function mcBody(q, card) {
             try {
                 replaceQuestion(
                     card,
-                    await post(`/api/level/${level}/question/${q.id}`, { choice: choice.value })
+                    await post(`/api/level/${currentLevel}/question/${q.id}`, { choice: choice.value })
                 );
             } catch (e) {
                 fb.className = "fb bad";
@@ -433,7 +433,7 @@ function shortBody(q, card) {
                 try {
                     replaceQuestion(
                         card,
-                        await post(`/api/level/${level}/question/${q.id}`, { text: box.value }));
+                        await post(`/api/level/${currentLevel}/question/${q.id}`, { text: box.value }));
                 } catch (e) {
                     fb.className = "fb bad";
                     fb.textContent = e.message;
@@ -452,7 +452,7 @@ function shortBody(q, card) {
                 const ticked = boxes.map((b, j) =>
                     b.querySelector("input").checked ? j : -1).filter((j) => j >= 0);
                 try {
-                    await post(`/api/level/${level}/question/${q.id}`, { ticked });
+                    await post(`/api/level/${currentLevel}/question/${q.id}`, { ticked });
                     updateCount(ticked.length);
                 } catch (e) {
                     count.className = "fb bad";
@@ -491,7 +491,7 @@ async function renderQuestions() {
     const p = progress.find((x) => x.level === currentLevel);
     if (!p || !p.complete || !p.questions_total) { box.hidden = true; return; }
 
-    const data = await api(`/api/level/${level}/questions`);
+    const data = await api(`/api/level/${currentLevel}/questions`);
     box.replaceChildren(
         h("h2", {}, "Debrief questions"),
         h("p", { class: "muted" }, "Multiple choice is one attempt. For short answers, write your own answer first, " +
@@ -558,7 +558,7 @@ async function showResults() {
     $('#results').replaceChildren(
         h("div", { class: "card" },
             h("h2", {}, "Game complete"),
-            h("p", {}, `You scored ${r.first_try}/${r.total} in ${r.attemps} attempts.`),
+            h("p", {}, `You scored ${r.first_try}/${r.total} in ${r.attempts} attempts.`),
             h("p", {}, `Debrief: ${r.mc_correct} of ${r.mc_total} multiple-choice questions correct. ` +
                         `${r.short_answered} of ${r.short_total} short answers written, with ` +
                         `${r.points_ticked} of ${r.points_possible} key points self-checked.`),
