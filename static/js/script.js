@@ -558,8 +558,7 @@ async function showResults() {
     $('#results').replaceChildren(
         h("div", { class: "card" },
             h("h2", {}, "Game complete"),
-            h("p", {}, `You cleared all ${r.total} records. ${r.first_try} were right on the first try, 
-            and you made ${r.attempts} submissions in total.`),
+            h("p", {}, `You scored ${r.first_try}/${r.total} in ${r.attemps} attempts.`),
             h("p", {}, `Debrief: ${r.mc_correct} of ${r.mc_total} multiple-choice questions correct. ` +
                         `${r.short_answered} of ${r.short_total} short answers written, with ` +
                         `${r.points_ticked} of ${r.points_possible} key points self-checked.`),
