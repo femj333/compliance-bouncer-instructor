@@ -603,22 +603,6 @@ $('#resetBtn').addEventListener("click", () => {
         startOver();
 });
 
-/* Creates a paragraph containing pass or fail indicator with a description
-    Params:
-        ok -> whether the check passed
-        text -> the description to display
- */
-function line(ok, text) {
-    return h(
-        "p",
-        {},
-        h("span", {
-            class : ok ? "ok" : "no"
-        }, ok ? "PASS " : "FAIL "),
-        text
-    );
-}
-
 /* A labeled bar showing how much of a cap is used */
 function meter(label, value, cap, text) {
     const pct = Math.min(100, (value / cap) * 100);
@@ -1040,8 +1024,7 @@ function recordCard(rec) {
         out,
 
         solved ? h("div", { class: "stamp-row" },
-                h("span", { class: "stamp " + rec.saved.verdict }, rec.saved.stamp),
-                h("span", { class: "why" }, rec.saved.message)) : null,
+                h("span", { class: "stamp " + rec.saved.verdict }, rec.saved.stamp)) : null,
 
         // decision controls
         h("div", { class: "decide" },
