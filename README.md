@@ -1,5 +1,7 @@
 # The Compliance Bouncer
 
+https://compliance-bouncer.onrender.com
+
 An inspection game about hardware-rooted trust. Students play a compliance officer at a data center. Each AI job
 arrives as a report sealed by the chip that ran it, and the student stamps it Allow or Block before the queue backs up.
 
