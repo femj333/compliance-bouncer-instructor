@@ -52,7 +52,7 @@
     {
       "id": "case_file",
       "name": "Case file",
-      "unlock_level": 3,
+      "unlock_level": 1,
       "optional": true,
       "shows": "Earlier reports with the same owner and job.",
       "cannot_tell_you": "Which report is honest.",
