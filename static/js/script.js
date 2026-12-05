@@ -699,30 +699,24 @@ function noiseBar(d) {
 function renderTool(tool, d) {
     if (tool === "registry")
         return [d.listed
-            ? line(true, `${d.chip_id} is in the registry (owner ${d.owner}).`)
-            : line(false, `${d.chip_id} is not in the registry.`)
+            ? h("p", {}, `${d.chip_id} is in the registry (owner ${d.owner})`)
+            : h("p", {}, `${d.chip_id} is not in the registry`)
         ];
 
     if (tool === "signature")
         return [
             d.valid === null // check if signature valid
                 ? h("p", { class: "muted" }, "No registered key to check against.")
-                : line(
-                    d.valid,
-                    d.valid
-                        ? "The seal matches the registered key."
-                        : "The seal does not match the registered key."
-                )
+                : d.valid
+                    ? h("p", {}, "The signature matches the registered key")
+                    : h("p", {}, "The signature does not match the registered key")
         ];
 
     if (tool === "counter_ledger")
         return [
             d.fresh === null // check if chip is fresh
                 ? h("p", { class: "muted" }, "Unknown chip: nothing to compare against.")
-                : line(
-                    d.fresh, `Counter ${d.counter} last accepted ${d.last_counter}.` +
-                    (d.fresh ? "Higher, so it's new." : "Not higher, so it's not new.")
-                )
+                : h("p", {}, `Chip's current counter: ${d.counter}; chip's last accepted counter: ${d.last_counter}`)
         ];
 
     if (tool === "owner_tally") {
@@ -748,13 +742,10 @@ function renderTool(tool, d) {
                 h("p", {}, `No reference band for declared type "${d.declared_type}".`)
             ];
 
-        const fits = d.fits.length ? d.fits.join(" and ") : "neither type";
+        const fits = d.fits.length ? d.fits.join(" and ") : "neither workload type";
         return [
             gauge(d),
-            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance.`),
-            line(d.inside_declared, d.inside_declared
-                ? `The claim "${d.declared_type}" fits.`
-                : `The claim "${d.declared_type}" doesn't fit.` )
+            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance)`),
         ];
 
     }
