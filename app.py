@@ -480,7 +480,8 @@ def level_metadata(level):
         "title": s["title"],
         "briefing": briefing,
         "tools": tools,
-        "reasons": reasons
+        "reasons": reasons,
+        "allow_label": FEEDBACK["other"].get("allow_label", "All checks passed")
     }
 
 # --- API endpoints ---

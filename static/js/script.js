@@ -805,32 +805,20 @@ function recordCard(rec) {
     const out = h("div");
     const fb = h("div", {class: "fb"});
 
-    // reason dropdown
-    const reason = h(
+    // one dropdown for the decision: Allow with "all checks passed", or Block with a reason
+    const decision = h(
         "select",
-        { disabled: solved, hidden: true },
-        h("option", { value: "" }, "Choose a reason..."),
-        meta.reasons.map((r) =>
-            h("option", { value: r.code }, r.label)
+        { disabled: solved },
+        h("option", { value: "" }, "Choose a decision..."),
+        h("optgroup", { label: "Allow" },
+            h("option", { value: "allow" }, meta.allow_label)
+        ),
+        h("optgroup", { label: "Block" },
+            meta.reasons.map((r) =>
+                h("option", { value: r.code }, r.label)
+            )
         )
     );
-
-    // allow/block radio buttons
-    const radio = (v) =>
-        h(
-            "label",
-            { class: "choice" },
-            h("input", {
-                type: "radio",
-                name: "d-" + rid,
-                value: v,
-                disabled: solved,
-                onchange: () => {
-                    reason.hidden = v !== "block";
-                }
-            }),
-            v === "allow" ? "Allow" : "Block"
-        );
 
     // submit button and card
     const submit = h(
@@ -910,24 +898,22 @@ function recordCard(rec) {
 
     // submitting a decision
     submit.addEventListener("click", async () => {
-        // find the selected radio button
-        const choice = card.querySelector(
-            "input[type=radio]:checked"
-        );
-        // validate selections
-        if (!choice || (choice.value === "block" && !reason.value)) {
+        // read the decision: "allow", or the code of a blocking reason
+        if (!decision.value) {
             fb.className = "fb bad";
-            fb.textContent = "Choose Allow or Block, and a reason.";
+            fb.textContent = "Choose a decision.";
             return;
         }
+        const verdict = decision.value === "allow" ? "allow" : "block";
+        const reason = verdict === "block" ? decision.value : null;
         try {
             // send answers to flask to determine if correct
             const r = await post(
                 `/api/level/${currentLevel}/answer`,
                 {
                         record_id: rid,
-                        verdict: choice.value,
-                        reason: reason.value
+                        verdict,
+                        reason
                     }
             );
 
@@ -940,8 +926,8 @@ function recordCard(rec) {
             if (r.correct) {
                 // players answer
                 const saved = {
-                    verdict: choice.value,
-                    reason: choice.value === "block" ? reason.value : null,
+                    verdict,
+                    reason,
                     message: r.message,
                     stamp: r.stamp
                 }
@@ -972,9 +958,10 @@ function recordCard(rec) {
     });
 
     if (solved) {
-        reason.hidden = rec.saved.verdict !== "block";
-        reason.replaceChildren(
-            h("option", {}, config.reasons[rec.saved.reason] || "")
+        decision.replaceChildren(
+            h("option", {}, rec.saved.verdict === "allow"
+                ? `Allow: ${meta.allow_label}`
+                : `Block: ${config.reasons[rec.saved.reason] || ""}`)
         );
     }
 
@@ -1028,9 +1015,7 @@ function recordCard(rec) {
 
         // decision controls
         h("div", { class: "decide" },
-            radio("allow"),
-            radio("block"),
-            reason,
+            decision,
             solved ? null : submit
         ),
 
@@ -1038,9 +1023,6 @@ function recordCard(rec) {
         fb
     );
 
-    // restore collected answer
-    if (solved)
-        card.querySelector("input[value='" + rec.saved.verdict + "']").checked = true;
     return card;
 }
 

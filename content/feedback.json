@@ -55,6 +55,7 @@
     "false_block": "All checks passed: {passed}. What made you doubt it?",
     "wrong_reason": "Right call, wrong reason: {correct}, not {chosen}.",
     "waved_through": "Not inspected. {reason_message}",
-    "allow_ok": "Passed: {passed}."
+    "allow_ok": "Passed: {passed}.",
+    "allow_label": "All checks passed"
   }
 }
