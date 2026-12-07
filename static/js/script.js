@@ -197,8 +197,8 @@ function renderBar() {
 
         if (pending > 0)
             bits.push(next && !next.unlocked
-                ? `Answer the debrief question${pending === 1 ? "" : "s"} below to unlock level ${next.level}. `
-                : `The debrief question${pending === 1 ? " is" : "s are"} below. `
+                ? `Answer the debrief question${pending === 1 ? "" : "s"} above to unlock Level ${next.level}. `
+                : `The debrief question${pending === 1 ? " is" : "s are"} above. `
             );
         if (next && next.unlocked)
             bits.push("The next level is unlocked. ",
@@ -215,7 +215,7 @@ function renderBar() {
                 }, "View results")
             );
         if (!next && !p.done)
-            bits.push("Answer the questions below to see your results.")
+            bits.push("Answer the questions above to see your results.")
         // creates completion message and appropriate button
         banner.replaceChildren(...bits);
         banner.hidden = false;
@@ -394,10 +394,14 @@ function refTags(q) {
 
 /* After answering, swap the card for the revealed version and refresh the banner counts */
 function replaceQuestion(card, res) {
+    const wasDone = progress.find((x) => x.level === currentLevel)?.done;
     progress = res.progress;
     renderTabs();
     renderBar();
     card.replaceWith(questionCard(res.question));
+    // the last question just unlocked the next level: bring the "Go to Level" prompt into view
+    if (!wasDone && progress.find((x) => x.level === currentLevel)?.done)
+        $("#banner").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function mcBody(q, card) {
@@ -620,7 +624,7 @@ function meter(label, value, cap, text) {
     return h("div", { class: "meter-row" },
         h("span", {}, label),
         h("div", { class: "meter" },
-            h("div", { class: "fill" + (value > cap ? " over" : ""), style: `width:${pct}%`})),
+            h("div", { class: "fill", style: `width:${pct}%` })),
         h("span", { class: "meter-text mono" }, text)
     );
 }
@@ -658,30 +662,21 @@ function gauge(d) {
 /* The energy bar with the noise margin shaded, and a needle at the owner's total */
 function noiseBar(d) {
     const top = Math.max(d.energy_limit * 1.1, d.total_energy * 1.05);
-    const x = (v) =>
-        `${(v / top ) * 100}%`
+    const x = (v) => `${(v / top) * 100}%`;
 
     return h("div", { class: "track-row" },
-            h("span", { }, "energy"),
-            h("div", { class: "track" },
-                h("div", {
-                    class: "band zone clear",
-                    style: `left:0;width:${x(d.margin_limit)}`
-                }),
-                h("div", {
-                    class: "band zone margin",
-                    style: `left:${x(d.margin_limit)};width:${x(d.energy_limit - d.margin_limit)}`
-                }),
-                h("div", {
-                    class: "band zone over",
-                    style: `left:${x(d.energy_limit)};right:0`
-                }),
-                h("div", {
-                class: "needle",
-                style: `left:${x(d.total_energy)}`,
-                title: `${d.total_energy} kJ` }
-                )
-            ));
+        h("span", {}, "energy"),
+        h("div", { class: "track" },
+            // the noise margin: readings here could really be over the cap
+            h("div", {
+                class: "band zone noise",
+                style: `left:${x(d.margin_limit)};width:${x(d.energy_limit - d.margin_limit)}`
+            }),
+            // the cap itself
+            h("div", { class: "cap", style: `left:${x(d.energy_limit)}`, title: `cap ${d.energy_limit} kJ` }),
+            // this owner's total
+            h("div", { class: "needle", style: `left:${x(d.total_energy)}`, title: `${d.total_energy} kJ` })
+        ));
 }
 
 /* Determines how to display the results of the verification tool
@@ -735,34 +730,40 @@ function renderTool(tool, d) {
                 h("p", {}, `No reference band for declared type "${d.declared_type}".`)
             ];
 
-        const fits = d.fits.length ? d.fits.join(" and ") : "neither workload type";
         return [
             gauge(d),
-            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance)`),
+            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPs per kJ, declared ${d.declared_type}.`),
+            h("p", { class: "muted" }, `Solid bars are each type's typical range; the faded ends add ${Math.round(d.tolerance * 100)}% tolerance.`),
         ];
 
     }
 
     if (tool === "case_file") {
+        const who = d.owner ? `${d.owner} (owner of ${d.chip_id})` : `${d.chip_id}, which is not registered to any lab`;
+        const intro = h("p", {}, `Earlier reports from ${who}: everything this level, plus ${d.job_id} in earlier levels.`);
+        const note = h("p", { class: "caption" },
+            "The owner tally only adds this level's trusted reports, including this one, and leaves out inference FLOPs.");
         if (!d.entries.length)
-            return [
-                h("p", {}, "No earlier reports for this owner and job.")
-            ];
+            return [intro, h("p", { class: "muted" }, "No earlier reports."), note];
 
         return [
+            intro,
             h("div", { class: "tablewrap" },
                 h("table", {},
                     h("thead", {},
-                        h("tr", {}, ["Record", "Counter", "FLOPs", "Energy(kJ)", "Declared"].map((t) =>
+                        h("tr", {}, ["Record", "Level", "Job", "Counter", "FLOPs", "Energy (kJ)", "Declared"].map((t) =>
                             h("th", {}, t)))),
                     h("tbody", {}, d.entries.map((e) =>
                         h("tr", {},
                             h("td", { class: "mono" }, e.record_id),
+                            h("td", {}, e.level === currentLevel ? "this level" : `Level ${e.level}`),
+                            h("td", { class: "mono" }, e.job_id),
                             h("td", {}, String(e.counter)),
-                            h("td", { class: "mono" }, fmt(e.flops)),
+                            h("td", { class: "mono" }, fmt(e.flops) + (e.declared_type === "inference" ? " (exempt)" : "")),
                             h("td", {}, String(e.energy_kj)), h("td", {}, e.declared_type)
                         ))
-                    )))
+                    ))),
+            note
         ];
     }
 
@@ -772,15 +773,10 @@ function renderTool(tool, d) {
                 h("p", {}, "This report isn't trusted, so there's no total to show.")
             ];
 
-        const words = {
-            clear: "well clear of the cap.",
-            margin: "inside the noise margin.",
-            over: "over the cap."
-        };
-
         return [
             noiseBar(d),
-            h("p", { class: "mono" }, `${fmt(d.total_energy)} kJ against a ${d.energy_limit} kJ cap (margin starts at ${d.margin_limit}): ${words[d.zone]}`)
+            h("p", { class: "mono" }, `Owner total: ${fmt(d.total_energy)} kJ. Cap: ${d.energy_limit} kJ.`),
+            h("p", { class: "muted" }, `The dashed line is the cap. The hatched zone (${d.margin_limit} to ${d.energy_limit} kJ) is within measurement noise of it.`)
         ];
     }
 
@@ -802,32 +798,20 @@ function recordCard(rec) {
     const out = h("div");
     const fb = h("div", {class: "fb"});
 
-    // reason dropdown
-    const reason = h(
+    // one dropdown for the decision: Allow with "all checks passed", or Block with a reason
+    const decision = h(
         "select",
-        { disabled: solved, hidden: true },
-        h("option", { value: "" }, "Choose a reason..."),
-        meta.reasons.map((r) =>
-            h("option", { value: r.code }, r.label)
+        { disabled: solved },
+        h("option", { value: "" }, "Choose a decision..."),
+        h("optgroup", { label: "Allow" },
+            h("option", { value: "allow" }, meta.allow_label)
+        ),
+        h("optgroup", { label: "Block" },
+            meta.reasons.map((r) =>
+                h("option", { value: r.code }, r.label)
+            )
         )
     );
-
-    // allow/block radio buttons
-    const radio = (v) =>
-        h(
-            "label",
-            { class: "choice" },
-            h("input", {
-                type: "radio",
-                name: "d-" + rid,
-                value: v,
-                disabled: solved,
-                onchange: () => {
-                    reason.hidden = v !== "block";
-                }
-            }),
-            v === "allow" ? "Allow" : "Block"
-        );
 
     // submit button and card
     const submit = h(
@@ -901,30 +885,31 @@ function recordCard(rec) {
                 }
             }
         }, tool.id === "hint" ? `Hint (${hintsLeft} left)` : tool.name);
-        if (tool.id === "hint") btn.setAttribute("data-hint-btn", "1");
+        if (tool.id === "hint") {
+            btn.setAttribute("data-hint-btn", "1");
+            btn.classList.add("hint-btn");
+        }
         return btn;
     };
 
     // submitting a decision
     submit.addEventListener("click", async () => {
-        // find the selected radio button
-        const choice = card.querySelector(
-            "input[type=radio]:checked"
-        );
-        // validate selections
-        if (!choice || (choice.value === "block" && !reason.value)) {
+        // read the decision: "allow", or the code of a blocking reason
+        if (!decision.value) {
             fb.className = "fb bad";
-            fb.textContent = "Choose Allow or Block, and a reason.";
+            fb.textContent = "Choose a decision.";
             return;
         }
+        const verdict = decision.value === "allow" ? "allow" : "block";
+        const reason = verdict === "block" ? decision.value : null;
         try {
             // send answers to flask to determine if correct
             const r = await post(
                 `/api/level/${currentLevel}/answer`,
                 {
                         record_id: rid,
-                        verdict: choice.value,
-                        reason: reason.value
+                        verdict,
+                        reason
                     }
             );
 
@@ -937,8 +922,8 @@ function recordCard(rec) {
             if (r.correct) {
                 // players answer
                 const saved = {
-                    verdict: choice.value,
-                    reason: choice.value === "block" ? reason.value : null,
+                    verdict,
+                    reason,
                     message: r.message,
                     stamp: r.stamp
                 }
@@ -969,9 +954,10 @@ function recordCard(rec) {
     });
 
     if (solved) {
-        reason.hidden = rec.saved.verdict !== "block";
-        reason.replaceChildren(
-            h("option", {}, config.reasons[rec.saved.reason] || "")
+        decision.replaceChildren(
+            h("option", {}, rec.saved.verdict === "allow"
+                ? `Allow: ${meta.allow_label}`
+                : `Block: ${config.reasons[rec.saved.reason] || ""}`)
         );
     }
 
@@ -1025,9 +1011,7 @@ function recordCard(rec) {
 
         // decision controls
         h("div", { class: "decide" },
-            radio("allow"),
-            radio("block"),
-            reason,
+            decision,
             solved ? null : submit
         ),
 
@@ -1035,9 +1019,6 @@ function recordCard(rec) {
         fb
     );
 
-    // restore collected answer
-    if (solved)
-        card.querySelector("input[value='" + rec.saved.verdict + "']").checked = true;
     return card;
 }
 

@@ -54,9 +54,9 @@
       "name": "Case file",
       "unlock_level": 1,
       "optional": true,
-      "shows": "Earlier reports with the same owner and job.",
-      "cannot_tell_you": "Which report is honest.",
-      "intro": "Earlier reports for this job. Compare when numbers look off."
+      "shows": "Every earlier report from this owner this level, plus earlier reports for the same job.",
+      "cannot_tell_you": "Which of those reports were trusted, or which is honest.",
+      "intro": "Everything this owner has sent so far. Use it to match jobs to labs."
     },
     {
       "id": "noise_overlay",
@@ -78,7 +78,6 @@
       "id": "hint",
       "name": "Hint",
       "unlock_level": 1,
-      "cost_seconds": 10,
       "shows": "Which tool to try next.",
       "cannot_tell_you": "n/a",
       "intro": ""

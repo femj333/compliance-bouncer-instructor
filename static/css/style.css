@@ -230,6 +230,20 @@ dd {
     margin: 6px 0;
 }
 
+/* the hint costs one of a few uses, so it stands apart from the inspection tools */
+.tools .hint-btn {
+    margin-left: auto;
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+    font-weight: 600;
+}
+
+.tools .hint-btn:hover:not(:disabled) {
+    border-color: var(--warn);
+    filter: brightness(0.95);
+}
+
 .tool-out {
     background: var(--bg);
     border: 1px dashed var(--border);
@@ -358,10 +372,6 @@ dd {
     background: var(--accent);
 }
 
-.meter .fill.over {
-    background: var(--bad);
-}
-
 .track-row {
     display: grid;
     grid-template-columns: 130px 1fr;
@@ -400,18 +410,15 @@ dd {
     background: var(--accent2);
 }
 
-.zone.clear {
-    background: var(--good-bg);
+.zone.noise {
+    background: repeating-linear-gradient(45deg, var(--border) 0 4px, transparent 4px 8px);
 }
 
-.zone.margin {
-    background: var(--warn-bg);
-    border-left: 1px dashed var(--warn);
-}
-
-.zone.over {
-    background: var(--bad-bg);
-    border-left: 1px solid var(--bad);
+.track .cap {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    border-left: 2px dashed var(--muted);
 }
 
 .needle {

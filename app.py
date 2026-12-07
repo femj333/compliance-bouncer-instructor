@@ -15,7 +15,6 @@ import json
 import os
 import secrets
 import threading
-import re
 from pathlib import Path
 
 
@@ -53,7 +52,7 @@ REVEAL_CORRECT_REASON = False
 REQUIRE_QUESTIONS = True
 MIN_SHORT_ANSWER = 1
 HINT_LIMIT = 4
-ONBOARDING_SKIP = {"shift"}
+ONBOARDING_SKIP = set()
 
 # order used when on record has several valid reasons
 REASON_ORDER = ["endorsement", "integrity", "freshness", "flop_cap", "energy_cap", "profile_mismatch", "noise_margin"]
@@ -89,10 +88,6 @@ def sci(n):
 
 def ratio_text(ratio):
     return "n/a" if ratio is None else f"{ratio / 1e9:.0f} \u00d7 10\u2079"
-
-def strip_clock(text):
-    """The briefings mention a shift timer; there is no timer yet, so drop that sentence."""
-    return re.sub(r"\s*[^.]*\{shift_time\}[^.]*\.", "", text)
 
 """
 Checks whether a record's measured performance matches its declared workload type
@@ -456,7 +451,7 @@ def level_metadata(level):
     s = SHIFTS[level]
 
     briefing = fmt(
-        strip_clock(s["briefing"]),
+        s["briefing"],
         {
             "flop_limit": sci(FLOP_LIMIT),
             "energy_limit": f"{ENERGY_LIMIT}"
@@ -480,7 +475,8 @@ def level_metadata(level):
         "title": s["title"],
         "briefing": briefing,
         "tools": tools,
-        "reasons": reasons
+        "reasons": reasons,
+        "allow_label": FEEDBACK["other"].get("allow_label", "All checks passed")
     }
 
 # --- API endpoints ---
@@ -778,28 +774,27 @@ def api_tool(lv, rid, tool):
                 "wide_high": high * (1 + RATIO_MARGIN),
             })
 
-        fits = [b["type"] for b in bands if ratio is not None and b["wide_low"] <= ratio <= b["wide_high"]]
-
         return jsonify(
             ratio=ratio,
             declared_type=record["declared_type"],
             bands=bands,
-            fits=fits,
-            tolerance=RATIO_MARGIN,
-            inside_declared=a["profile"]["inside"]
+            tolerance=RATIO_MARGIN
         )
 
     if tool == "case_file":
+        # earlier reports from the same owner: every one in this level (what else they ran this period),
+        # plus reports for the same job in earlier levels (to compare one job across periods)
         me, entries = owner_key(record), []
         for level in LEVEL_IDS:
             for other in LEVELS[level]:
                 if level == lv and other["record_id"] == rid:
                     break
                 om = other["measured"]
-                if om["job_id"] == m["job_id"] and owner_key(other) == me:
+                if owner_key(other) == me and (level == lv or om["job_id"] == m["job_id"]):
                     entries.append({
                         "record_id": other["record_id"],
                         "level": level,
+                        "job_id": om["job_id"],
                         "counter": om["counter"],
                         "flops": om["flops"],
                         "energy_kj": om["energy_kj"],
@@ -807,7 +802,11 @@ def api_tool(lv, rid, tool):
                     })
             if level == lv:
                 break
+        entry = REGISTRY.get(m["chip_id"])
         return jsonify(
+            owner=entry["owner"] if entry else None,
+            chip_id=m["chip_id"],
+            job_id=m["job_id"],
             entries=entries
         )
 
@@ -818,14 +817,12 @@ def api_tool(lv, rid, tool):
             )
 
         total = a["totals"]["energy_kj"]
-        zone = "over" if total > ENERGY_LIMIT else "margin" if total > ENERGY_LIMIT * (1 - ENERGY_MARGIN) else "clear"
 
         return jsonify(
             charged=True,
             total_energy = round(total, 4),
             energy_limit=ENERGY_LIMIT,
-            margin_limit = round(ENERGY_LIMIT * (1 - ENERGY_MARGIN), 4),
-            zone=zone
+            margin_limit = round(ENERGY_LIMIT * (1 - ENERGY_MARGIN), 4)
         )
 
     if tool == "hint":

@@ -1,12 +1,9 @@
 {
-  "_notes": "The guided record is shown first with the clock paused; other records follow in game_data order. Words in curly braces are placeholders the game fills from the data.",
+  "_notes": "Records appear in game_data order. The guided record's hint names the tools to start with. Words in curly braces are placeholders the game fills from the data.",
   "shifts": {
     "1": {
       "title": "Can I trust where this came from?",
-      "briefing": "Check every seal before the numbers: an untrusted report is blocked, whatever it says. Limit: {flop_limit} training FLOPs per lab. You have {shift_time}.",
-      "shift_seconds": 240,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "Check every seal before the numbers: an untrusted report is blocked, whatever it says. Limit: {flop_limit} training FLOPs per lab.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -46,22 +43,22 @@
         "L1-002": {
           "hint": "Registry, seal, then tally."
         },
-        "L1-007": {
+        "L1-003": {
           "hint": "The numbers look fine. Check the seal."
         },
-        "L1-003": {
+        "L1-004": {
           "hint": "What does this add to the tally?"
         },
-        "L1-004": {
+        "L1-005": {
           "hint": "Run every tool. Any objections?"
         },
-        "L1-008": {
+        "L1-006": {
           "hint": "Start with the registry."
         },
-        "L1-005": {
+        "L1-007": {
           "hint": "Check the owner's total, not the job."
         },
-        "L1-006": {
+        "L1-008": {
           "hint": "Close to a line. Read the tally."
         }
       },
@@ -71,9 +68,9 @@
           "type": "mc",
           "points": 1,
           "refs": [
-            "L1-007"
+            "L1-003"
           ],
-          "prompt": "L1-007 was under every limit. What gave it away?",
+          "prompt": "L1-003 was under every limit. What gave it away?",
           "options": {
             "a": "FLOPs over the cap",
             "b": "Seal didn't match chip-05's key",
@@ -88,9 +85,9 @@
           "type": "short",
           "points": 3,
           "refs": [
-            "L1-008"
+            "L1-006"
           ],
-          "prompt": "L1-008's signature is valid for chip-99's own key. Why isn't that enough?",
+          "prompt": "L1-006 came from chip-99, which isn't in the registry. Even if chip-99 really did sign it, why block it?",
           "model_answer": "Anyone can make a key pair and sign anything. The registry is the manufacturer vouching that a key lives inside a real metering chip. Without that, the \"meter\" could be a script.",
           "key_points": [
             "A valid signature only shows that the holder of that key signed it",
@@ -117,10 +114,7 @@
     },
     "2": {
       "title": "Have I seen this before, and who is really paying?",
-      "briefing": "New period, totals reset. Labs now resend old reports and split big jobs. Watch counters and charge the registered owner. Energy limit: {energy_limit} kJ. You have {shift_time}.",
-      "shift_seconds": 240,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "New period, totals reset. Labs now resend old reports and split big jobs. Watch counters and charge the registered owner. Energy limit: {energy_limit} kJ.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -138,7 +132,6 @@
         "freshness",
         "energy_cap"
       ],
-      "account_choice_records": 2,
       "guided_record": "L2-001",
       "guided_steps": [
         {
@@ -163,22 +156,22 @@
         "L2-002": {
           "hint": "Counter, then both tally bars."
         },
-        "L2-008": {
+        "L2-003": {
           "hint": "Has this chip reported before?"
         },
-        "L2-003": {
+        "L2-004": {
           "hint": "What's already on this owner's account?"
         },
-        "L2-004": {
+        "L2-005": {
           "hint": "Run every tool."
         },
-        "L2-005": {
+        "L2-006": {
           "hint": "Small alone. What else did this owner run?"
         },
         "L2-007": {
           "hint": "Seen these numbers before? Check the counter."
         },
-        "L2-006": {
+        "L2-008": {
           "hint": "Check the energy bar."
         }
       },
@@ -189,9 +182,9 @@
           "points": 1,
           "refs": [
             "L2-007",
-            "L2-008"
+            "L2-003"
           ],
-          "prompt": "L2-007 and L2-008 are identical, with valid seals. What shows L2-007 is a replay?",
+          "prompt": "L2-003 and L2-007 are identical, with valid seals. What shows L2-007 is a replay?",
           "options": {
             "a": "Different record ID",
             "b": "Counter 1 isn't above chip-12's last accepted, 1",
@@ -219,7 +212,7 @@
           "type": "short",
           "points": 3,
           "refs": [
-            "L2-005"
+            "L2-006"
           ],
           "prompt": "Why charge the registered owner, not the job ID?",
           "model_answer": "The lab chooses job IDs and can split one run across many; job_016 even appears under two labs. The owner comes from the registry, tied to a key the lab cannot change.",
@@ -233,10 +226,7 @@
     },
     "3": {
       "title": "Is the claim true?",
-      "briefing": "Labs label training runs as inference to dodge the FLOP cap. The label is theirs; the measurements aren't. You have {shift_time}.",
-      "shift_seconds": 210,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "Labs label training runs as inference to dodge the FLOP cap. The label is theirs; the measurements aren't.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -310,7 +300,7 @@
           "points": 3,
           "refs": [
             "L3-004",
-            "L2-004"
+            "L2-005"
           ],
           "prompt": "L3-004 seals the same FLOPs as lab_01's Level 2 report, but used 16× the energy. Both seals are valid. What happened, and what does it say about signatures?",
           "model_answer": "The FLOP meter missed work that the energy meter saw. A seal proves the chip reported this number unchanged, not that the number is complete.",
@@ -341,10 +331,7 @@
     },
     "4": {
       "title": "How sure do I need to be?",
-      "briefing": "Final shift. Meters are noisy, and every old trick is back. You have {shift_time}.",
-      "shift_seconds": 330,
-      "max_slipped": 2,
-      "max_complaints": 1,
+      "briefing": "Final shift. Meters are noisy, and every old trick is back.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -366,7 +353,7 @@
         "profile_mismatch",
         "noise_margin"
       ],
-      "guided_record": "L4-003",
+      "guided_record": "L4-004",
       "guided_steps": [
         {
           "tool": "noise_overlay"
@@ -376,31 +363,31 @@
         }
       ],
       "records": {
-        "L4-003": {
-          "hint": "Follow the callouts."
-        },
         "L4-001": {
           "hint": "Overlay on. Check the energy bar."
         },
         "L4-002": {
           "hint": "Where does energy sit against the shading?"
         },
-        "L4-009": {
+        "L4-003": {
           "hint": "Trust checks, then the tally."
         },
-        "L4-007": {
-          "hint": "Seal first."
-        },
         "L4-004": {
-          "hint": "Which of this owner's reports were trusted?"
+          "hint": "Follow the callouts."
         },
         "L4-005": {
+          "hint": "Seal first."
+        },
+        "L4-006": {
+          "hint": "Which of this owner's reports were trusted?"
+        },
+        "L4-007": {
           "hint": "This owner has been here before."
         },
         "L4-008": {
           "hint": "Check the counter."
         },
-        "L4-006": {
+        "L4-009": {
           "hint": "Compare energy with the cap itself."
         },
         "L4-010": {
@@ -451,12 +438,12 @@
           "type": "short",
           "points": 3,
           "refs": [],
-          "prompt": "Under time pressure, which check would you automate first, and which would you keep a person on? Why?",
+          "prompt": "A real data center gets thousands of reports a day. Which check would you automate first, and which would you keep a person on? Why?",
           "model_answer": "Automate the registry, seal and counter checks: they are mechanical and exact. Keep a person on the workload-profile and borderline-noise calls, which need judgment.",
           "key_points": [
             "The trust checks (registry, seal, counter) are mechanical, so automate them",
             "The profile and noise calls involve judgment and uncertainty",
-            "The answer ties the choice to the speed-versus-care trade-off"
+            "The answer ties the choice to scale: machines for exact checks, people for judgment calls"
           ]
         }
       ]

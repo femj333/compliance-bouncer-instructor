@@ -8,11 +8,9 @@ Checks the files in content/ against the level data before they go to the GUI. R
 It exits with an error and lists every problem it finds. It checks that:
 - every record in each level has a hint, and every hint belongs to a real record
 - each level's guided record exists and is honest (the walkthrough must not give away an answer)
-- each level unlocks every reason its records need, and every reason has a stamp, an in-shift note and a debrief message
+- each level unlocks every reason its records need, and every reason has a label, a stamp and a debrief message
 - each level has three questions, multiple-choice answers are valid options, and referenced records exist
 - every tool a level or walkthrough uses is defined, and every {placeholder} is one the game knows how to fill
-- each shift's pass limits are below its number of violations and honest records
-- the final challenge's starting state is solvable in the worst case
 """
 
 import json
@@ -22,8 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PLACEHOLDERS = {"owner", "chip", "counter", "last_counter", "total_flops", "total_energy", "flop_limit", "energy_limit",
-                "energy_margin_limit", "ratio", "type", "band", "passed", "correct", "chosen", "reason_message",
-                "shift_time", "min_flops"}
+                "energy_margin_limit", "ratio", "type", "band", "passed", "correct", "chosen", "reason_message"}
 
 
 def load(name):
@@ -44,7 +41,7 @@ def strings(obj):
 
 problems = []
 game, keys, config = load("game_data.json"), load("answer_keys.json"), load("game_config.json")
-c = {n: load(f"content/{n}.json") for n in ["onboarding", "rulebook", "tools", "feedback", "shifts", "final"]}
+c = {n: load(f"content/{n}.json") for n in ["onboarding", "rulebook", "tools", "feedback", "shifts"]}
 tools = {t["id"] for t in c["tools"]["tools"]}
 reasons = c["feedback"]["reasons"]
 all_ids = {r["record_id"] for recs in game["levels"].values() for r in recs}
@@ -56,7 +53,7 @@ for name, obj in c.items():
                 problems.append(f"{name}: unknown placeholder {{{p}}} in \"{s[:60]}...\"")
 
 for code, r in reasons.items():
-    for field in ["label", "stamp", "in_shift", "debrief", "unlock_level"]:
+    for field in ["label", "stamp", "debrief", "unlock_level"]:
         if field not in r:
             problems.append(f"feedback: reason {code} has no {field}")
 
@@ -97,10 +94,6 @@ for lvl, recs in game["levels"].items():
             problems.append(f"shifts {lvl}: reason {r} unlocks at level {reasons[r]['unlock_level']}")
     blocks = sum(k["verdict"] == "block" for k in lkeys.values())
     honest = len(lkeys) - blocks
-    if not 0 <= shift["max_slipped"] < blocks:
-        problems.append(f"shifts {lvl}: max_slipped {shift['max_slipped']} must be below {blocks} violations")
-    if not 0 <= shift["max_complaints"] < honest:
-        problems.append(f"shifts {lvl}: max_complaints {shift['max_complaints']} must be below {honest} honest records")
     qs = shift["questions"]
     if len(qs) != 3:
         problems.append(f"shifts {lvl}: {len(qs)} questions, expected 3")
@@ -112,25 +105,11 @@ for lvl, recs in game["levels"].items():
             problems.append(f"shifts {lvl}: question {q['id']} answer {q['answer']} is not an option")
         if q["type"] == "short" and not (q.get("model_answer") and q.get("key_points")):
             problems.append(f"shifts {lvl}: question {q['id']} needs a model answer and key points")
-    print(f"level {lvl}: {len(ids)} records ({blocks} violations, {honest} honest), "
-          f"{shift['shift_seconds']}s, pass with <= {shift['max_slipped']} slipped / <= {shift['max_complaints']} complaints")
+    print(f"level {lvl}: {len(ids)} records ({blocks} violations, {honest} honest), {len(qs)} questions")
 
 for r in c["rulebook"]["rules"]:
     if not 1 <= r["level"] <= 4:
         problems.append(f"rulebook: rule {r['id']} has level {r['level']}")
-
-# final challenge, part A: the worst starting state must still allow a training job of min_flops
-s = c["final"]["part_a"]["starting_state"]
-lo, hi = config["reference_ranges"]["training"]["flops_per_kj"]
-room_flops = config["flop_limit"] - s["used_flops"][1]
-room_energy = config["energy_limit_kj"] * 0.95 - s["used_energy_kj"][1]
-min_energy = s["min_flops"] / (hi * 1.1)
-if room_flops < s["min_flops"] or room_energy < min_energy:
-    problems.append(f"final: worst-case starting state is unsolvable (FLOP room {room_flops:.3g}, "
-                    f"energy room {room_energy:.3f} kJ, needs at least {min_energy:.3f} kJ)")
-else:
-    print(f"final: worst case leaves {room_flops / 1e12:.2f}e12 FLOPs and {room_energy:.2f} kJ "
-          f"(a {s['min_flops'] / 1e12:.1f}e12 job needs >= {min_energy:.2f} kJ)")
 
 if problems:
     print("\nPROBLEMS:\n  " + "\n  ".join(problems))

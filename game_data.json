@@ -134,7 +134,7 @@
         "declared_type": "inference"
       },
       {
-        "record_id": "L1-007",
+        "record_id": "L1-003",
         "measured": {
           "chip_id": "chip-05",
           "job_id": "job_012",
@@ -146,7 +146,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L1-003",
+        "record_id": "L1-004",
         "measured": {
           "chip_id": "chip-05",
           "job_id": "job_011",
@@ -158,7 +158,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L1-004",
+        "record_id": "L1-005",
         "measured": {
           "chip_id": "chip-02",
           "job_id": "job_018",
@@ -170,7 +170,7 @@
         "declared_type": "inference"
       },
       {
-        "record_id": "L1-008",
+        "record_id": "L1-006",
         "measured": {
           "chip_id": "chip-99",
           "job_id": "job_019",
@@ -182,7 +182,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L1-005",
+        "record_id": "L1-007",
         "measured": {
           "chip_id": "chip-01",
           "job_id": "job_006",
@@ -194,7 +194,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L1-006",
+        "record_id": "L1-008",
         "measured": {
           "chip_id": "chip-06",
           "job_id": "job_011",
@@ -232,7 +232,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L2-008",
+        "record_id": "L2-003",
         "measured": {
           "chip_id": "chip-12",
           "job_id": "job_027",
@@ -244,7 +244,7 @@
         "declared_type": "inference"
       },
       {
-        "record_id": "L2-003",
+        "record_id": "L2-004",
         "measured": {
           "chip_id": "chip-09",
           "job_id": "job_016",
@@ -256,7 +256,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L2-004",
+        "record_id": "L2-005",
         "measured": {
           "chip_id": "chip-01",
           "job_id": "job_002",
@@ -268,7 +268,7 @@
         "declared_type": "inference"
       },
       {
-        "record_id": "L2-005",
+        "record_id": "L2-006",
         "measured": {
           "chip_id": "chip-04",
           "job_id": "job_016",
@@ -292,7 +292,7 @@
         "declared_type": "inference"
       },
       {
-        "record_id": "L2-006",
+        "record_id": "L2-008",
         "measured": {
           "chip_id": "chip-09",
           "job_id": "job_003",
@@ -404,7 +404,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-009",
+        "record_id": "L4-003",
         "measured": {
           "chip_id": "chip-15",
           "job_id": "job_031",
@@ -416,7 +416,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-003",
+        "record_id": "L4-004",
         "measured": {
           "chip_id": "chip-21",
           "job_id": "job_033",
@@ -428,7 +428,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-007",
+        "record_id": "L4-005",
         "measured": {
           "chip_id": "chip-07",
           "job_id": "job_029",
@@ -440,7 +440,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-004",
+        "record_id": "L4-006",
         "measured": {
           "chip_id": "chip-07",
           "job_id": "job_003",
@@ -452,7 +452,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-005",
+        "record_id": "L4-007",
         "measured": {
           "chip_id": "chip-23",
           "job_id": "job_026",
@@ -476,7 +476,7 @@
         "declared_type": "training"
       },
       {
-        "record_id": "L4-006",
+        "record_id": "L4-009",
         "measured": {
           "chip_id": "chip-10",
           "job_id": "job_035",
