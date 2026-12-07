@@ -358,7 +358,7 @@ async function showOnboarding(onFinish, finishLabel) {
         box.replaceChildren(h("div", { class: "card" },
             h("div", { class: "muted" }, `Intro ${i + 1} of ${screens.length}`),
             h("h2", {}, s.title),
-            s.body ? h("p", {}, s.body) : null,
+                ...(s.body ? s.body.split(/\n\s*\n/).map((t) => h("p", {}, t.trim())) : []),
             s.zones ? anatomyBlock(s) : null,
             s.items ? checksBlock(s) : null,
             h("div", { class: "decide" },
