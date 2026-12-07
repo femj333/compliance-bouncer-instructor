@@ -1,12 +1,9 @@
 {
-  "_notes": "The guided record is shown first with the clock paused; other records follow in game_data order. Words in curly braces are placeholders the game fills from the data.",
+  "_notes": "Records appear in game_data order. The guided record's hint names the tools to start with. Words in curly braces are placeholders the game fills from the data.",
   "shifts": {
     "1": {
       "title": "Can I trust where this came from?",
-      "briefing": "Check every seal before the numbers: an untrusted report is blocked, whatever it says. Limit: {flop_limit} training FLOPs per lab. You have {shift_time}.",
-      "shift_seconds": 240,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "Check every seal before the numbers: an untrusted report is blocked, whatever it says. Limit: {flop_limit} training FLOPs per lab.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -117,10 +114,7 @@
     },
     "2": {
       "title": "Have I seen this before, and who is really paying?",
-      "briefing": "New period, totals reset. Labs now resend old reports and split big jobs. Watch counters and charge the registered owner. Energy limit: {energy_limit} kJ. You have {shift_time}.",
-      "shift_seconds": 240,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "New period, totals reset. Labs now resend old reports and split big jobs. Watch counters and charge the registered owner. Energy limit: {energy_limit} kJ.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -138,7 +132,6 @@
         "freshness",
         "energy_cap"
       ],
-      "account_choice_records": 2,
       "guided_record": "L2-001",
       "guided_steps": [
         {
@@ -233,10 +226,7 @@
     },
     "3": {
       "title": "Is the claim true?",
-      "briefing": "Labs label training runs as inference to dodge the FLOP cap. The label is theirs; the measurements aren't. You have {shift_time}.",
-      "shift_seconds": 210,
-      "max_slipped": 1,
-      "max_complaints": 1,
+      "briefing": "Labs label training runs as inference to dodge the FLOP cap. The label is theirs; the measurements aren't.",
       "tools_unlocked": [
         "record_card",
         "registry",
@@ -341,10 +331,7 @@
     },
     "4": {
       "title": "How sure do I need to be?",
-      "briefing": "Final shift. Meters are noisy, and every old trick is back. You have {shift_time}.",
-      "shift_seconds": 330,
-      "max_slipped": 2,
-      "max_complaints": 1,
+      "briefing": "Final shift. Meters are noisy, and every old trick is back.",
       "tools_unlocked": [
         "record_card",
         "registry",

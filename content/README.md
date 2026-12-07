@@ -5,12 +5,11 @@ these files alongside `game_data.json` (the signed records) and `answer_keys.jso
 
 | File | What it holds |
 | --- | --- |
-| `onboarding.json` | The opening screens: the officer's job, the anatomy of a record, the three trust checks, the shift rules |
+| `onboarding.json` | The opening screens: the officer's job, the anatomy of a record, the three trust checks |
 | `rulebook.json` | Glossary terms and rules. Each has a `level`: show it from that level on |
-| `tools.json` | Each inspection tool: name, what it shows, what it cannot tell you (use as the tooltip), unlock level, walkthrough text |
-| `feedback.json` | Per reason code: the option label, the stamp text, the two-second in-shift note and the debrief message. Plus messages for complaints, false blocks, wrong reasons and waved-through records |
-| `shifts.json` | Per level: briefing, shift time and pass limits, unlocked tools and reasons, the guided first record and its walkthrough steps, a hint per record, and the three debrief questions with answers |
-| `final.json` | The Forge & Certify challenge: workbench chips, prompts, starting-state ranges and rubrics |
+| `tools.json` | Each inspection tool: name, what it shows, what it cannot tell you (shown under the tool's output), unlock level |
+| `feedback.json` | Per reason code: the dropdown label, the stamp text and the message shown after a correct block. Plus the "All checks passed" label and the messages for correct allows, false blocks and wrong reasons |
+| `shifts.json` | Per level: briefing, unlocked tools and reasons, the guided first record (its hint names the tools to start with), a hint per record, and the three debrief questions with answers |
 
 ## Placeholders
 
@@ -28,11 +27,10 @@ Text in curly braces is filled by the game from the record being shown, for exam
 | `{passed}` | The checks this report passed |
 | `{correct}`, `{chosen}` | Reason labels, for the wrong-reason message |
 | `{reason_message}` | The debrief message for the record's reason |
-| `{shift_time}`, `{min_flops}` | Shift length (m:ss), and the final challenge's minimum job size |
 
 ## After editing
 
 ```bash
 python check_content.py   # catches missing hints, unknown placeholders, locked reasons and other gaps
-python preview.py 1       # read a level as the player sees it (onboarding, 1-4, final, or all)
+python preview.py 1       # read a level as the player sees it (onboarding, 1-4, or all)
 ```

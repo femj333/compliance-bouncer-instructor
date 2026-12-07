@@ -76,15 +76,6 @@
         }
       ],
       "closing": "Pass these three first to make sure you can trust the report, then check the sealed fields and the lab's notes to determine if it should be allowed or blocked."
-    },
-    {
-      "id": "shift",
-      "title": "Your shift",
-      "body": "Each level is a timed shift. When time runs out, waiting reports pass unchecked. Keep two counters low: Slipped (violations allowed) and Complaints (honest labs blocked)."
     }
-  ],
-  "practice": {
-    "note": "The guided first record of Level 1 is the practice record: untimed, ungraded, and replayable from the Rulebook.",
-    "level": "1"
-  }
+  ]
 }

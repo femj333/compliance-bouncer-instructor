@@ -1,12 +1,11 @@
 """
 preview.py
 
-Prints the game as a player would meet it, using the files in content/ and the signed records in game_data.json.
-Use it to proofread content before the GUI exists, and as a reference for what each screen should show.
+Prints the game as text, using the files in content/ and the signed records in game_data.json.
+Use it to proofread content quickly without clicking through the GUI.
 
     python preview.py onboarding     the opening screens and Rulebook glossary
-    python preview.py 1              one shift (1 to 4): briefing, records with tool readouts, debrief, questions
-    python preview.py final          the Forge & Certify challenge
+    python preview.py 1              one level (1 to 4): briefing, records with tool readouts, debrief, questions
     python preview.py all            everything
 
 Every record's computed verdict and reason is checked against answer_keys.json; a mismatch is printed and the script
@@ -31,7 +30,7 @@ def load(name):
 
 
 game, keys, levels = load("game_data.json"), load("answer_keys.json"), load("levels.json")
-content = {n: load(f"content/{n}.json") for n in ["onboarding", "rulebook", "tools", "feedback", "shifts", "final"]}
+content = {n: load(f"content/{n}.json") for n in ["onboarding", "rulebook", "tools", "feedback", "shifts"]}
 config, registry = game["config"], game["registry"]
 tools = {t["id"]: t for t in content["tools"]["tools"]}
 reasons = content["feedback"]["reasons"]
@@ -144,7 +143,6 @@ def show_onboarding():
             print(s["closing"])
         if "check" in s:
             print(f"  Check (ungraded): {s['check']['prompt']}")
-    print(f"\n{content['onboarding']['practice']['note']}")
     heading("RULEBOOK GLOSSARY", "-")
     for g in content["rulebook"]["glossary"]:
         print(f"  {g['term']} (Level {g['level']}+): {g['definition']}")
@@ -153,13 +151,10 @@ def show_onboarding():
 def show_shift(level):
     lvl = str(level)
     shift = content["shifts"]["shifts"][lvl]
-    secs = shift["shift_seconds"]
-    values = dict(BASE, shift_time=f"{secs // 60}:{secs % 60:02d}")
+    values = dict(BASE)
     heading(f"LEVEL {lvl}: {shift['title']}")
     print(fill(shift["briefing"], values))
-    print(f"\nShift: {values['shift_time']}  |  pass with at most {shift['max_slipped']} slipped and "
-          f"{shift['max_complaints']} complaint(s)")
-    print(f"Tools: {', '.join(tools[t]['name'] for t in shift['tools_unlocked'])}")
+    print(f"\nTools: {', '.join(tools[t]['name'] for t in shift['tools_unlocked'])}")
     print(f"Reasons: {', '.join(reasons[r]['stamp'] for r in shift['reasons_unlocked'])}")
     new_rules = [r for r in content["rulebook"]["rules"] if r["level"] == level]
     if new_rules:
@@ -169,7 +164,7 @@ def show_shift(level):
 
     records = game["levels"][lvl]
     guided = shift["guided_record"]
-    ordered = [r for r in records if r["record_id"] == guided] + [r for r in records if r["record_id"] != guided]
+    ordered = records
     state = {"last_counter": counters_before(level), "totals": {}}
     for rec in ordered:
         rid = rec["record_id"]
@@ -181,7 +176,7 @@ def show_shift(level):
                               f"answer key says {key['verdict']}/{key.get('reason')}")
 
         m = rec["measured"]
-        heading(f"{rid}" + ("  (guided, clock paused)" if rid == guided else ""), "-")
+        heading(f"{rid}" + ("  (guided)" if rid == guided else ""), "-")
         print(f"Envelope:  {m['chip_id']} | {m['job_id']} | counter {m['counter']} | "
               f"{flops_text(m['flops'])} FLOPs | {m['energy_kj']} kJ")
         print(f"Sticky:    record {rid} | declared {rec['declared_type']}")
@@ -200,21 +195,23 @@ def show_shift(level):
         if level >= 3:
             print(f"Profile:   {info['ratio']} FLOPs/kJ vs {info['type']} band {info['band']}")
 
-        if rid == guided:
-            for step in shift["guided_steps"]:
-                print(f"  > [{tools[step['tool']]['name']}] {fill(step.get('text', tools[step['tool']]['intro']), v)}")
-
         if info["verdict"] == "allow":
             print("Correct:   ALLOW")
-            print(f"  if blocked, in-shift: {fill(content['feedback']['other']['complaint_in_shift'], v)}")
             print(f"  debrief:  {fill(content['feedback']['other']['allow_ok'], v)}")
         else:
             r = reasons[info["reason"]]
             extra = f"  (also accepted: {', '.join(key['also_accept'])})" if key.get("also_accept") else ""
             print(f"Correct:   {r['stamp']}{extra}")
-            print(f"  if missed, in-shift: {fill(r['in_shift'], v)}")
             print(f"  debrief:  {fill(r['debrief'], v)}")
-        print(f"Hint:      {shift['records'][rid]['hint']}")
+        if rid == guided:   # the game builds this hint from the walkthrough's tools, as app.py's hint_for() does
+            names = []
+            for step in shift["guided_steps"]:
+                name = tools[step["tool"]]["name"]
+                if step["tool"] not in ("stamp", "record_card") and name not in names:
+                    names.append(name)
+            print("Hint:      Start here: " + ", then ".join(names) + ". Then stamp your decision.")
+        else:
+            print(f"Hint:      {shift['records'][rid]['hint']}")
 
     heading(f"DEBRIEF QUESTIONS, LEVEL {lvl}", "-")
     for q in shift["questions"]:
@@ -229,32 +226,6 @@ def show_shift(level):
                 print(f"   - {p}")
 
 
-def show_final():
-    f = content["final"]
-    heading("FINAL CHALLENGE: FORGE & CERTIFY (untimed)")
-    print(f["intro"])
-    wb = f["workbench"]
-    print(f"\nWorkbench: {wb['chip']} (registered to {wb['owner']}) and {wb['rogue_chip']} (not registered).")
-    print(f"Note for the GUI: {wb['security_note']}")
-    for part in ["part_a", "part_b", "part_c"]:
-        p = f[part]
-        heading(f"{p['title']} ({p['points']} points)", "-")
-        print(fill(p["prompt"], dict(BASE, min_flops=flops_text(f["part_a"]["starting_state"]["min_flops"]))))
-        if "starting_state" in p:
-            s = p["starting_state"]
-            print(f"  Starting state, drawn per student: {flops_text(s['used_flops'][0])} to {flops_text(s['used_flops'][1])} FLOPs used, "
-                  f"{s['used_energy_kj'][0]} to {s['used_energy_kj'][1]} kJ used, last counter {s['last_counter'][0]} to {s['last_counter'][1]}")
-            print(f"  Worked example: {p['worked_example']}")
-        if "scoring" in p:
-            print(f"  Scoring: {p['scoring']}")
-        for x in p.get("forgeries", []):
-            print(f"  - {x['build']} -> {', '.join(x['expected'])}" + (" (optional)" if x.get("optional") else ""))
-        for x in p.get("known_exploits", []):
-            print(f"  - {x}")
-        for x in p.get("rubric", []):
-            print(f"  [{x['points']}] {x['criterion']}")
-
-
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -263,8 +234,6 @@ if __name__ == "__main__":
         show_onboarding()
     for lv in ([1, 2, 3, 4] if arg == "all" else [int(arg)] if arg.isdigit() else []):
         show_shift(lv)
-    if arg in ("final", "all"):
-        show_final()
     if mismatches:
         print("\nANSWER KEY MISMATCHES:\n  " + "\n  ".join(mismatches))
         sys.exit(1)

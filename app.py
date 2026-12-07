@@ -15,7 +15,6 @@ import json
 import os
 import secrets
 import threading
-import re
 from pathlib import Path
 
 
@@ -53,7 +52,7 @@ REVEAL_CORRECT_REASON = False
 REQUIRE_QUESTIONS = True
 MIN_SHORT_ANSWER = 1
 HINT_LIMIT = 4
-ONBOARDING_SKIP = {"shift"}
+ONBOARDING_SKIP = set()
 
 # order used when on record has several valid reasons
 REASON_ORDER = ["endorsement", "integrity", "freshness", "flop_cap", "energy_cap", "profile_mismatch", "noise_margin"]
@@ -89,10 +88,6 @@ def sci(n):
 
 def ratio_text(ratio):
     return "n/a" if ratio is None else f"{ratio / 1e9:.0f} \u00d7 10\u2079"
-
-def strip_clock(text):
-    """The briefings mention a shift timer; there is no timer yet, so drop that sentence."""
-    return re.sub(r"\s*[^.]*\{shift_time\}[^.]*\.", "", text)
 
 """
 Checks whether a record's measured performance matches its declared workload type
@@ -456,7 +451,7 @@ def level_metadata(level):
     s = SHIFTS[level]
 
     briefing = fmt(
-        strip_clock(s["briefing"]),
+        s["briefing"],
         {
             "flop_limit": sci(FLOP_LIMIT),
             "energy_limit": f"{ENERGY_LIMIT}"
