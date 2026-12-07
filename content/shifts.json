@@ -90,7 +90,7 @@
           "refs": [
             "L1-006"
           ],
-          "prompt": "L1-006's signature is valid for chip-99's own key. Why isn't that enough?",
+          "prompt": "L1-006 came from chip-99, which isn't in the registry. Even if chip-99 really did sign it, why block it?",
           "model_answer": "Anyone can make a key pair and sign anything. The registry is the manufacturer vouching that a key lives inside a real metering chip. Without that, the \"meter\" could be a script.",
           "key_points": [
             "A valid signature only shows that the holder of that key signed it",
@@ -451,12 +451,12 @@
           "type": "short",
           "points": 3,
           "refs": [],
-          "prompt": "Under time pressure, which check would you automate first, and which would you keep a person on? Why?",
+          "prompt": "A real data center gets thousands of reports a day. Which check would you automate first, and which would you keep a person on? Why?",
           "model_answer": "Automate the registry, seal and counter checks: they are mechanical and exact. Keep a person on the workload-profile and borderline-noise calls, which need judgment.",
           "key_points": [
             "The trust checks (registry, seal, counter) are mechanical, so automate them",
             "The profile and noise calls involve judgment and uncertainty",
-            "The answer ties the choice to the speed-versus-care trade-off"
+            "The answer ties the choice to scale: machines for exact checks, people for judgment calls"
           ]
         }
       ]

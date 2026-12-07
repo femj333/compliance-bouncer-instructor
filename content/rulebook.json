@@ -26,6 +26,21 @@
       "definition": "The manufacturer's list of genuine chips, their keys and owners. Listed means endorsed."
     },
     {
+      "term": "Chip",
+      "level": 0,
+      "definition": "The hardware that runs a job, measures it and seals the report. Each chip has its own key."
+    },
+    {
+      "term": "Lab",
+      "level": 0,
+      "definition": "The organization that owns a chip, as listed in the registry. Trusted reports are charged to the lab."
+    },
+    {
+      "term": "Job",
+      "level": 0,
+      "definition": "One piece of work run on a chip. The lab picks the job ID, so it doesn't decide who pays."
+    },
+    {
       "term": "FLOP",
       "level": 0,
       "definition": "One unit of computation. AI jobs run trillions (10¹²)."
