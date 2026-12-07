@@ -101,10 +101,19 @@ function sciText (n) {
 }
 
 let config, progress, currentLevel = null;
+let hintsLeft = 0;
 let meta = {
     tools: [],
     reasons: []
 };
+
+// Updates the number of hints left on every hint button
+function setHintsLeft(n) {
+    hintsLeft = n;
+    document.querySelectorAll("button[data-hint-btn]").forEach((b) => {
+        b.textContent = `Hint (${hintsLeft} left)`;
+    })
+}
 
 // Initializes the game when the webpage loads
 async function boot(){
@@ -112,8 +121,9 @@ async function boot(){
     config = await api("/api/config");
     const me = await api("/api/me");
     progress = me.progress;
+    setHintsLeft(me.hints_left);
 
-    // user has not player yet
+    // user has not played yet
     if (!me.onboarded)
         return showOnboarding(startGame, "Start Level 1");
     startGame();
@@ -836,65 +846,64 @@ function recordCard(rec) {
         }
     );
 
-    // record already solved
-    if (solved) {
-        reason.hidden = rec.saved.verdict !== "block";
-        reason.replaceChildren(
-            h("option", {}, config.reasons[rec.saved.reason] || "")
-        );
-        notes.value = rec.saved.notes || "";
-    }
-
     /* Creates the verification tool buttons
         Params:
             tool -> which backend tool to request (evidence, totals, profile)
             label -> text to display on the button
      */
-    const toolBtn = (tool) => h("button", {
-        title: tool.shows,
-        onclick: async () => {
-            // check if tool is already open
-            const open = out.querySelector(
-                `[data-tool=${tool.id}]`
-            );
-            // close it if already open
-            if (open) {
-                open.remove();
-                return;
-            }
-
-            try {
-                // request verification information
-                const d = await api(
-                    `/api/level/${currentLevel}/record/${rid}/${tool.id}`
+    const toolBtn = (tool) => {
+        const btn = h("button", {
+            title: tool.shows,
+            onclick: async () => {
+                // check if tool is already open
+                const open = out.querySelector(
+                    `[data-tool=${tool.id}]`
                 );
+                // close it if already open
+                if (open) {
+                    open.remove();
+                    return;
+                }
 
-                // create new container for tool's output
-                out.append(
-                    h(
-                        "div",
-                        {
-                            class: "tool-out",
-                            "data-tool": tool.id
-                        },
-                        h("b", {}, tool.name),
-                        renderTool(tool.id, d),
-                        tool.cannot_tell_you === "n/a"
-                            ? null
-                            : h("p", { class: "caption" },
-                                h("b", {}, "Shows: "), tool.shows),
-                        tool.cannot_tell_you === "n/a"
-                            ? null
-                            : h("p", { class: "caption" },
-                                h("b", {}, "Can't tell you: "), tool.cannot_tell_you),
-                    )
-                );
-            } catch (e) {
-                fb.className = "fb bad";
-                fb.textContent = e.message;
+                try {
+                    // request verification information
+                    const d = await api(
+                        `/api/level/${currentLevel}/record/${rid}/${tool.id}`
+                    );
+
+                    if (tool.id === "hint") {
+                        setHintsLeft(d.hints_left);
+                    }
+
+                    // create new container for tool's output
+                    out.append(
+                        h(
+                            "div",
+                            {
+                                class: "tool-out",
+                                "data-tool": tool.id
+                            },
+                            h("b", {}, tool.name),
+                            renderTool(tool.id, d),
+                            tool.cannot_tell_you === "n/a"
+                                ? null
+                                : h("p", {class: "caption"},
+                                    h("b", {}, "Shows: "), tool.shows),
+                            tool.cannot_tell_you === "n/a"
+                                ? null
+                                : h("p", {class: "caption"},
+                                    h("b", {}, "Can't tell you: "), tool.cannot_tell_you),
+                        )
+                    );
+                } catch (e) {
+                    fb.className = "fb bad";
+                    fb.textContent = e.message;
+                }
             }
-        }
-    }, tool.name);
+        }, tool.id === "hint" ? `Hint (${hintsLeft} left)` : tool.name);
+        if (tool.id === "hint") btn.setAttribute("data-hint-btn", "1");
+        return btn;
+    };
 
     // submitting a decision
     submit.addEventListener("click", async () => {
@@ -915,8 +924,7 @@ function recordCard(rec) {
                 {
                         record_id: rid,
                         verdict: choice.value,
-                        reason: reason.value,
-                        notes: notes.value
+                        reason: reason.value
                     }
             );
 
@@ -931,7 +939,6 @@ function recordCard(rec) {
                 const saved = {
                     verdict: choice.value,
                     reason: choice.value === "block" ? reason.value : null,
-                    notes: notes.value,
                     message: r.message,
                     stamp: r.stamp
                 }
@@ -966,7 +973,6 @@ function recordCard(rec) {
         reason.replaceChildren(
             h("option", {}, config.reasons[rec.saved.reason] || "")
         );
-        notes.value = rec.saved.notes || "";
     }
 
     // put together the record card
@@ -1025,8 +1031,6 @@ function recordCard(rec) {
             solved ? null : submit
         ),
 
-        // explanation field
-        h("div", {}, notes),
         // feedback container
         fb
     );

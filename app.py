@@ -52,6 +52,7 @@ RATIO_MARGIN = 0.1
 REVEAL_CORRECT_REASON = False
 REQUIRE_QUESTIONS = True
 MIN_SHORT_ANSWER = 1
+HINT_LIMIT = 4
 ONBOARDING_SKIP = {"shift"}
 
 # order used when on record has several valid reasons
@@ -313,7 +314,8 @@ def new_progress(onboarded=False):
         },
         "questions": {
             lv: {} for lv in LEVEL_IDS
-        }
+        },
+        "hints": {}
     }
 
 """
@@ -509,6 +511,7 @@ def api_me():
     return jsonify(
         progress=progress_summary(p),
         onboarded=p["onboarded"],
+        hints_left=HINT_LIMIT - len(p["hints"])
     )
 
 """
@@ -826,8 +829,17 @@ def api_tool(lv, rid, tool):
         )
 
     if tool == "hint":
+        key = f"{lv}:{rid}"
+        with LOCK:
+            # hint limit
+            if key not in p["hints"]:
+                if len(p["hints"]) >= HINT_LIMIT:
+                    return fail(f"You've used all {HINT_LIMIT} hints.", 403)
+                p["hints"][key] = hint_for(lv, rid)
+            left = HINT_LIMIT - len(p["hints"])
         return jsonify(
-            text=hint_for(lv, rid)
+            text=hint_for(lv, rid),
+            hints_left=left
         )
 
 """

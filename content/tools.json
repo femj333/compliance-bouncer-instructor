@@ -76,7 +76,7 @@
     },
     {
       "id": "hint",
-      "name": "Supervisor hint",
+      "name": "Hint",
       "unlock_level": 1,
       "cost_seconds": 10,
       "shows": "Which tool to try next.",
