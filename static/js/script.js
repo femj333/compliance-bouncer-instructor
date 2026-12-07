@@ -620,7 +620,7 @@ function meter(label, value, cap, text) {
     return h("div", { class: "meter-row" },
         h("span", {}, label),
         h("div", { class: "meter" },
-            h("div", { class: "fill" + (value > cap ? " over" : ""), style: `width:${pct}%`})),
+            h("div", { class: "fill", style: `width:${pct}%` })),
         h("span", { class: "meter-text mono" }, text)
     );
 }
@@ -658,30 +658,21 @@ function gauge(d) {
 /* The energy bar with the noise margin shaded, and a needle at the owner's total */
 function noiseBar(d) {
     const top = Math.max(d.energy_limit * 1.1, d.total_energy * 1.05);
-    const x = (v) =>
-        `${(v / top ) * 100}%`
+    const x = (v) => `${(v / top) * 100}%`;
 
     return h("div", { class: "track-row" },
-            h("span", { }, "energy"),
-            h("div", { class: "track" },
-                h("div", {
-                    class: "band zone clear",
-                    style: `left:0;width:${x(d.margin_limit)}`
-                }),
-                h("div", {
-                    class: "band zone margin",
-                    style: `left:${x(d.margin_limit)};width:${x(d.energy_limit - d.margin_limit)}`
-                }),
-                h("div", {
-                    class: "band zone over",
-                    style: `left:${x(d.energy_limit)};right:0`
-                }),
-                h("div", {
-                class: "needle",
-                style: `left:${x(d.total_energy)}`,
-                title: `${d.total_energy} kJ` }
-                )
-            ));
+        h("span", {}, "energy"),
+        h("div", { class: "track" },
+            // the noise margin: readings here could really be over the cap
+            h("div", {
+                class: "band zone noise",
+                style: `left:${x(d.margin_limit)};width:${x(d.energy_limit - d.margin_limit)}`
+            }),
+            // the cap itself
+            h("div", { class: "cap", style: `left:${x(d.energy_limit)}`, title: `cap ${d.energy_limit} kJ` }),
+            // this owner's total
+            h("div", { class: "needle", style: `left:${x(d.total_energy)}`, title: `${d.total_energy} kJ` })
+        ));
 }
 
 /* Determines how to display the results of the verification tool
@@ -735,10 +726,10 @@ function renderTool(tool, d) {
                 h("p", {}, `No reference band for declared type "${d.declared_type}".`)
             ];
 
-        const fits = d.fits.length ? d.fits.join(" and ") : "neither workload type";
         return [
             gauge(d),
-            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPS per kJ fits: ${fits} (with ${Math.round(d.tolerance * 100)}% tolerance)`),
+            h("p", { class: "mono" }, `${sciText(d.ratio)} FLOPs per kJ, declared ${d.declared_type}.`),
+            h("p", { class: "muted" }, `Solid bars are each type's typical range; the faded ends add ${Math.round(d.tolerance * 100)}% tolerance.`),
         ];
 
     }
@@ -775,15 +766,10 @@ function renderTool(tool, d) {
                 h("p", {}, "This report isn't trusted, so there's no total to show.")
             ];
 
-        const words = {
-            clear: "well clear of the cap.",
-            margin: "inside the noise margin.",
-            over: "over the cap."
-        };
-
         return [
             noiseBar(d),
-            h("p", { class: "mono" }, `${fmt(d.total_energy)} kJ against a ${d.energy_limit} kJ cap (margin starts at ${d.margin_limit}): ${words[d.zone]}`)
+            h("p", { class: "mono" }, `Owner total: ${fmt(d.total_energy)} kJ. Cap: ${d.energy_limit} kJ.`),
+            h("p", { class: "muted" }, `The dashed line is the cap. The hatched zone (${d.margin_limit} to ${d.energy_limit} kJ) is within measurement noise of it.`)
         ];
     }
 

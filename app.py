@@ -779,15 +779,11 @@ def api_tool(lv, rid, tool):
                 "wide_high": high * (1 + RATIO_MARGIN),
             })
 
-        fits = [b["type"] for b in bands if ratio is not None and b["wide_low"] <= ratio <= b["wide_high"]]
-
         return jsonify(
             ratio=ratio,
             declared_type=record["declared_type"],
             bands=bands,
-            fits=fits,
-            tolerance=RATIO_MARGIN,
-            inside_declared=a["profile"]["inside"]
+            tolerance=RATIO_MARGIN
         )
 
     if tool == "case_file":
@@ -826,14 +822,12 @@ def api_tool(lv, rid, tool):
             )
 
         total = a["totals"]["energy_kj"]
-        zone = "over" if total > ENERGY_LIMIT else "margin" if total > ENERGY_LIMIT * (1 - ENERGY_MARGIN) else "clear"
 
         return jsonify(
             charged=True,
             total_energy = round(total, 4),
             energy_limit=ENERGY_LIMIT,
-            margin_limit = round(ENERGY_LIMIT * (1 - ENERGY_MARGIN), 4),
-            zone=zone
+            margin_limit = round(ENERGY_LIMIT * (1 - ENERGY_MARGIN), 4)
         )
 
     if tool == "hint":
