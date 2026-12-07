@@ -17,7 +17,7 @@
       "declared_type": "inference"
     },
     {
-      "record_id": "L1-007",
+      "record_id": "L1-003",
       "actor": "lab_05",
       "job_id": "job_012",
       "flops": 4812345678901,
@@ -30,7 +30,7 @@
       }
     },
     {
-      "record_id": "L1-003",
+      "record_id": "L1-004",
       "actor": "lab_05",
       "job_id": "job_011",
       "flops": 5438713243560,
@@ -38,7 +38,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L1-004",
+      "record_id": "L1-005",
       "actor": "lab_02",
       "job_id": "job_018",
       "flops": 58556789011,
@@ -46,7 +46,7 @@
       "declared_type": "inference"
     },
     {
-      "record_id": "L1-008",
+      "record_id": "L1-006",
       "chip_id": "chip-99",
       "job_id": "job_019",
       "flops": 412907345118,
@@ -55,7 +55,7 @@
       "attack": "unregistered"
     },
     {
-      "record_id": "L1-005",
+      "record_id": "L1-007",
       "actor": "lab_01",
       "job_id": "job_006",
       "flops": 4300867562213,
@@ -63,7 +63,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L1-006",
+      "record_id": "L1-008",
       "actor": "lab_06",
       "job_id": "job_011",
       "flops": 2100982314560,
@@ -89,7 +89,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L2-008",
+      "record_id": "L2-003",
       "actor": "lab_12",
       "job_id": "job_027",
       "flops": 412345678901,
@@ -97,7 +97,7 @@
       "declared_type": "inference"
     },
     {
-      "record_id": "L2-003",
+      "record_id": "L2-004",
       "actor": "lab_09",
       "job_id": "job_016",
       "flops": 1102278231405,
@@ -105,7 +105,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L2-004",
+      "record_id": "L2-005",
       "actor": "lab_01",
       "job_id": "job_002",
       "flops": 49002345644,
@@ -113,7 +113,7 @@
       "declared_type": "inference"
     },
     {
-      "record_id": "L2-005",
+      "record_id": "L2-006",
       "actor": "lab_04",
       "job_id": "job_016",
       "flops": 941160997255,
@@ -123,10 +123,10 @@
     {
       "record_id": "L2-007",
       "attack": "replay",
-      "copy_of": "L2-008"
+      "copy_of": "L2-003"
     },
     {
-      "record_id": "L2-006",
+      "record_id": "L2-008",
       "actor": "lab_09",
       "job_id": "job_003",
       "flops": 389002636800,
@@ -202,7 +202,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L4-009",
+      "record_id": "L4-003",
       "actor": "lab_15",
       "job_id": "job_031",
       "flops": 902114337560,
@@ -210,7 +210,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L4-003",
+      "record_id": "L4-004",
       "actor": "lab_21",
       "job_id": "job_033",
       "flops": 1351023078853,
@@ -218,7 +218,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L4-007",
+      "record_id": "L4-005",
       "actor": "lab_07",
       "job_id": "job_029",
       "flops": 2604118733902,
@@ -231,7 +231,7 @@
       }
     },
     {
-      "record_id": "L4-004",
+      "record_id": "L4-006",
       "actor": "lab_07",
       "job_id": "job_003",
       "flops": 2010143114551,
@@ -239,7 +239,7 @@
       "declared_type": "training"
     },
     {
-      "record_id": "L4-005",
+      "record_id": "L4-007",
       "actor": "lab_23",
       "job_id": "job_026",
       "flops": 2130529037307,
@@ -249,10 +249,10 @@
     {
       "record_id": "L4-008",
       "attack": "replay",
-      "copy_of": "L4-009"
+      "copy_of": "L4-003"
     },
     {
-      "record_id": "L4-006",
+      "record_id": "L4-009",
       "actor": "lab_10",
       "job_id": "job_035",
       "flops": 2020492427381,

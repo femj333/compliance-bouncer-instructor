@@ -62,14 +62,14 @@ and every record signed. Each lab gets one chip (`lab_04` -> `chip-04`), and the
 drops `actor` because the owner comes from the registry. Mark attacks in `levels.json`:
 
 ```json
-{"record_id": "L1-007", "actor": "lab_05", "job_id": "job_012", "flops": 4812345678901,
+{"record_id": "L1-003", "actor": "lab_05", "job_id": "job_012", "flops": 4812345678901,
  "energy_kj": 4.6012, "declared_type": "training",
  "attack": "edited", "edited": {"flops": 1203086419725, "energy_kj": 1.1503}}
 
-{"record_id": "L1-008", "chip_id": "chip-99", "job_id": "job_019", "flops": 412907345118,
+{"record_id": "L1-006", "chip_id": "chip-99", "job_id": "job_019", "flops": 412907345118,
  "energy_kj": 0.8123, "declared_type": "training", "attack": "unregistered"}
 
-{"record_id": "L2-007", "attack": "replay", "copy_of": "L2-004"}
+{"record_id": "L2-007", "attack": "replay", "copy_of": "L2-003"}
 ```
 
 - `edited`: signed with the true values, then the `edited` values are swapped in
