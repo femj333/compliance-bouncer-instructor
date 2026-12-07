@@ -230,6 +230,20 @@ dd {
     margin: 6px 0;
 }
 
+/* the hint costs one of a few uses, so it stands apart from the inspection tools */
+.tools .hint-btn {
+    margin-left: auto;
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+    font-weight: 600;
+}
+
+.tools .hint-btn:hover:not(:disabled) {
+    border-color: var(--warn);
+    filter: brightness(0.95);
+}
+
 .tool-out {
     background: var(--bg);
     border: 1px dashed var(--border);

@@ -737,8 +737,10 @@ function renderTool(tool, d) {
     if (tool === "case_file") {
         const who = d.owner ? `${d.owner} (owner of ${d.chip_id})` : `${d.chip_id}, which is not registered to any lab`;
         const intro = h("p", {}, `Earlier reports from ${who}: everything this level, plus ${d.job_id} in earlier levels.`);
+        const note = h("p", { class: "caption" },
+            "The owner tally only adds this level's trusted reports, including this one, and leaves out inference FLOPs.");
         if (!d.entries.length)
-            return [intro, h("p", { class: "muted" }, "No earlier reports.")];
+            return [intro, h("p", { class: "muted" }, "No earlier reports."), note];
 
         return [
             intro,
@@ -753,10 +755,11 @@ function renderTool(tool, d) {
                             h("td", {}, e.level === currentLevel ? "this level" : `Level ${e.level}`),
                             h("td", { class: "mono" }, e.job_id),
                             h("td", {}, String(e.counter)),
-                            h("td", { class: "mono" }, fmt(e.flops)),
+                            h("td", { class: "mono" }, fmt(e.flops) + (e.declared_type === "inference" ? " (exempt)" : "")),
                             h("td", {}, String(e.energy_kj)), h("td", {}, e.declared_type)
                         ))
-                    )))
+                    ))),
+            note
         ];
     }
 
@@ -878,7 +881,10 @@ function recordCard(rec) {
                 }
             }
         }, tool.id === "hint" ? `Hint (${hintsLeft} left)` : tool.name);
-        if (tool.id === "hint") btn.setAttribute("data-hint-btn", "1");
+        if (tool.id === "hint") {
+            btn.setAttribute("data-hint-btn", "1");
+            btn.classList.add("hint-btn");
+        }
         return btn;
     };
 
