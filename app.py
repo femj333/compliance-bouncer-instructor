@@ -790,16 +790,19 @@ def api_tool(lv, rid, tool):
         )
 
     if tool == "case_file":
+        # earlier reports from the same owner: every one in this level (what else they ran this period),
+        # plus reports for the same job in earlier levels (to compare one job across periods)
         me, entries = owner_key(record), []
         for level in LEVEL_IDS:
             for other in LEVELS[level]:
                 if level == lv and other["record_id"] == rid:
                     break
                 om = other["measured"]
-                if om["job_id"] == m["job_id"] and owner_key(other) == me:
+                if owner_key(other) == me and (level == lv or om["job_id"] == m["job_id"]):
                     entries.append({
                         "record_id": other["record_id"],
                         "level": level,
+                        "job_id": om["job_id"],
                         "counter": om["counter"],
                         "flops": om["flops"],
                         "energy_kj": om["energy_kj"],
@@ -807,7 +810,11 @@ def api_tool(lv, rid, tool):
                     })
             if level == lv:
                 break
+        entry = REGISTRY.get(m["chip_id"])
         return jsonify(
+            owner=entry["owner"] if entry else None,
+            chip_id=m["chip_id"],
+            job_id=m["job_id"],
             entries=entries
         )
 

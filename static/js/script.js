@@ -744,20 +744,23 @@ function renderTool(tool, d) {
     }
 
     if (tool === "case_file") {
+        const who = d.owner ? `${d.owner} (owner of ${d.chip_id})` : `${d.chip_id}, which is not registered to any lab`;
+        const intro = h("p", {}, `Earlier reports from ${who}: everything this level, plus ${d.job_id} in earlier levels.`);
         if (!d.entries.length)
-            return [
-                h("p", {}, "No earlier reports for this owner and job.")
-            ];
+            return [intro, h("p", { class: "muted" }, "No earlier reports.")];
 
         return [
+            intro,
             h("div", { class: "tablewrap" },
                 h("table", {},
                     h("thead", {},
-                        h("tr", {}, ["Record", "Counter", "FLOPs", "Energy(kJ)", "Declared"].map((t) =>
+                        h("tr", {}, ["Record", "Level", "Job", "Counter", "FLOPs", "Energy (kJ)", "Declared"].map((t) =>
                             h("th", {}, t)))),
                     h("tbody", {}, d.entries.map((e) =>
                         h("tr", {},
                             h("td", { class: "mono" }, e.record_id),
+                            h("td", {}, e.level === currentLevel ? "this level" : `Level ${e.level}`),
+                            h("td", { class: "mono" }, e.job_id),
                             h("td", {}, String(e.counter)),
                             h("td", { class: "mono" }, fmt(e.flops)),
                             h("td", {}, String(e.energy_kj)), h("td", {}, e.declared_type)
