@@ -49,7 +49,6 @@ ENERGY_MARGIN = 0.05
 RATIO_MARGIN = 0.1
 
 # can change based on instructor preferences
-REQUIRE_EXPLANATION = True
 REVEAL_CORRECT_REASON = False
 REQUIRE_QUESTIONS = True
 MIN_SHORT_ANSWER = 1
@@ -498,7 +497,6 @@ Provides the frontend with the games configuration
 def api_config():
     return jsonify(
         reasons=REASON_LABELS,
-        require_explanation=REQUIRE_EXPLANATION,
         levels=LEVEL_IDS
     )
 
@@ -881,8 +879,6 @@ def api_answer(lv):
             return fail("Choose a reason for blocking.")
         if verdict == "allow":
             reason = None
-        if REQUIRE_EXPLANATION and len(notes) < 1:
-            return fail("Please add a short explanation of your reasoning.")
 
         L = p["levels"][lv]
         if rid in L["solved"]:

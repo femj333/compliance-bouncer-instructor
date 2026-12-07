@@ -802,15 +802,6 @@ function recordCard(rec) {
         )
     );
 
-    // explanation box
-    const notes = h("textarea", {
-        rows: "2",
-        disabled: solved,
-        placeholder: config.require_explanation
-            ? "Explain your reasoning (required)"
-            : "Explain your reasoning (optional)"
-    });
-
     // allow/block radio buttons
     const radio = (v) =>
         h(
