@@ -197,8 +197,8 @@ function renderBar() {
 
         if (pending > 0)
             bits.push(next && !next.unlocked
-                ? `Answer the debrief question${pending === 1 ? "" : "s"} below to unlock level ${next.level}. `
-                : `The debrief question${pending === 1 ? " is" : "s are"} below. `
+                ? `Answer the debrief question${pending === 1 ? "" : "s"} above to unlock Level ${next.level}. `
+                : `The debrief question${pending === 1 ? " is" : "s are"} above. `
             );
         if (next && next.unlocked)
             bits.push("The next level is unlocked. ",
@@ -215,7 +215,7 @@ function renderBar() {
                 }, "View results")
             );
         if (!next && !p.done)
-            bits.push("Answer the questions below to see your results.")
+            bits.push("Answer the questions above to see your results.")
         // creates completion message and appropriate button
         banner.replaceChildren(...bits);
         banner.hidden = false;
@@ -394,10 +394,14 @@ function refTags(q) {
 
 /* After answering, swap the card for the revealed version and refresh the banner counts */
 function replaceQuestion(card, res) {
+    const wasDone = progress.find((x) => x.level === currentLevel)?.done;
     progress = res.progress;
     renderTabs();
     renderBar();
     card.replaceWith(questionCard(res.question));
+    // the last question just unlocked the next level: bring the "Go to Level" prompt into view
+    if (!wasDone && progress.find((x) => x.level === currentLevel)?.done)
+        $("#banner").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function mcBody(q, card) {
