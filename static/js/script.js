@@ -696,8 +696,8 @@ function renderTool(tool, d) {
             d.valid === null // check if signature valid
                 ? h("p", { class: "muted" }, "No registered key to check against.")
                 : d.valid
-                    ? h("p", {}, "The signature matches the registered key")
-                    : h("p", {}, "The signature does not match the registered key")
+                    ? h("p", {}, "The seal matches the registered key")
+                    : h("p", {}, "The seal does not match the registered key")
         ];
 
     if (tool === "counter_ledger")
