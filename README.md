@@ -2,7 +2,7 @@
 
 **Play it:** https://compliance-bouncer.onrender.com
 
-**5 Minute Voice Recording:** ECE576-Audio.mp3
+[5 Minute Voice Recording](ECE576-Audio.mp3)
 
 An inspection game about hardware-rooted trust. Students play a compliance officer at a data center. Each AI job
 arrives as a report sealed by the chip that ran it, and the student decides whether to allow it or block it, and why.
