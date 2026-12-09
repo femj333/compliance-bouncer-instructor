@@ -44,7 +44,6 @@ At the top of `app.py`:
 
 | Setting | Now | Effect |
 | --- | --- | --- |
-| `REQUIRE_QUESTIONS` | `True` | The debrief questions must be answered to unlock the next level |
 | `REVEAL_CORRECT_REASON` | `False` | After a wrong blocking reason, name the correct one |
 | `HINT_LIMIT` | `4` | Hints for the whole game |
 | `MIN_SHORT_ANSWER` | `1` | Minimum characters for a short answer |
